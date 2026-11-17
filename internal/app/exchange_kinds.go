@@ -87,6 +87,7 @@ func (a *application) kindExtras(v map[string]any, e *exchange, u *user) {
 		if areFriends(u, f) {
 			out["birthday"] = f.shown()
 			out["wishes"] = wishesForFriend(f, u)
+			out["suggestions"] = a.suggestionsFor(f, u)
 		}
 		v["for"] = out
 	}

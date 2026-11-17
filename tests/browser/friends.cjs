@@ -319,6 +319,61 @@ const future = (days) => {
     .getByRole("button", { name: "I’m getting this: Cast-iron pan" })
     .waitFor();
 
+  // 5b. Ben suggests an idea for Ana. Cy sees it in its own list, with Ben's name, and marks it. Ana never sees it.
+  await ben.getByRole("button", { name: "Suggest an idea" }).click();
+  await ben.getByRole("heading", { name: "Suggest an idea for Ana" }).waitFor();
+  await audit(ben);
+  await ben.getByLabel("What is it?").fill("Pottery class");
+  await ben.getByLabel(/Rough price/).fill("about £40");
+  await ben.getByRole("button", { name: "Save" }).click();
+  await ben
+    .getByText("Suggested. Ana’s other friends can see it now.")
+    .waitFor();
+  const ownSuggestion = ben.locator("#friend-suggestions li", {
+    hasText: "Pottery class",
+  });
+  await ownSuggestion.getByText("You suggested this").waitFor();
+  assert.equal(
+    await ben
+      .locator("#friend-wishes")
+      .getByRole("heading", { name: "Pottery class" })
+      .count(),
+    0,
+    "a suggestion shows in the person's own list",
+  );
+  await audit(ben);
+  await shot(ben, "friend-suggestions");
+  await nav(cy, "Friends");
+  await cy.getByRole("link", { name: "People" }).click();
+  await cy.getByRole("link", { name: "Ana", exact: true }).click();
+  const suggested = cy.locator("#friend-suggestions li", {
+    hasText: "Pottery class",
+  });
+  await suggested.getByText("Suggested by Ben").waitFor();
+  assert.equal(
+    await suggested.getByRole("button", { name: /Edit|Remove/ }).count(),
+    0,
+    "a friend can change someone else's suggestion",
+  );
+  await suggested
+    .getByRole("button", { name: "I’m getting this: Pottery class" })
+    .click();
+  await suggested.getByText("You’re getting this.").waitFor();
+  await ben.reload();
+  await ben
+    .locator("#friend-suggestions li", { hasText: "Pottery class" })
+    .getByText("Someone else is getting this one.")
+    .waitFor();
+  for (const hash of ["#wishes", "#friends/people", "#"]) {
+    await ana.goto(base + "/" + hash);
+    await ana.locator("main h1").first().waitFor();
+    assert.doesNotMatch(
+      await ana.locator("main").innerText(),
+      /Pottery|Suggested/,
+      "the person a suggestion is for can see it",
+    );
+  }
+
   // 6. Phone width: nothing overflows on the new pages.
   for (const w of [390, 320]) {
     const p = await open(w);

@@ -159,14 +159,16 @@ func unfriend(u, v *user) {
 				w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
 			}
 		}
+		dropSuggestions(p[0], p[1].ID)
 	}
 }
 
-// forgetUser takes a deleted account out of everyone's friends and requests, and removes the group gifts
+// takes a deleted account out of everyone's friends and requests, drops what it suggested for others, and removes the group gifts
 // that were for them (which only their friends could see).
 func (a *application) forgetUser(id string) {
 	for _, v := range a.state.Users {
 		v.Friends, v.FriendsIn, v.FriendsOut = drop(v.Friends, id), drop(v.FriendsIn, id), drop(v.FriendsOut, id)
+		dropSuggestions(v, id)
 	}
 	for eid, e := range a.state.Exchanges {
 		if e.Kind == kindGroup && e.For == id {
@@ -343,22 +345,25 @@ func (a *application) friendsAPI(u *user, parts []string, r *http.Request) (any,
 			return a.friendsView(u), nil
 		}
 	}
-	if len(parts) == 0 || len(parts) > 2 {
+	if len(parts) == 0 || len(parts) > 4 {
 		return nil, problem{404, "Page not found."}
 	}
-	// /api/friends/{id} and /api/friends/{id}/claim
+	// /api/friends/{id}, /api/friends/{id}/claim and /api/friends/{id}/suggestions/...
 	v := a.state.Users[parts[0]]
 	if v == nil || !areFriends(u, v) {
 		return nil, problem{404, "Friend not found."}
 	}
 	if len(parts) == 1 && r.Method == "GET" {
-		return map[string]any{"id": v.ID, "name": v.Name, "birthday": v.shown(), "wishes": wishesForFriend(v, u)}, nil
+		return a.friendView(u, v), nil
 	}
 	if len(parts) == 2 && parts[1] == "claim" && r.Method == "POST" {
 		if err := a.claimAsFriend(u, v, r); err != nil {
 			return nil, err
 		}
-		return map[string]any{"id": v.ID, "name": v.Name, "birthday": v.shown(), "wishes": wishesForFriend(v, u)}, nil
+		return a.friendView(u, v), nil
+	}
+	if len(parts) >= 2 && parts[1] == "suggestions" {
+		return a.suggestionsAPI(u, v, parts[2:], r)
 	}
 	return nil, problem{404, "Page not found."}
 }
@@ -474,6 +479,9 @@ func (a *application) birthdays(now time.Time) bool {
 				w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
 				changed = true
 			}
+		}
+		if lapseSuggestions(o, cutoff) {
+			changed = true
 		}
 	}
 	if !a.mailOn() {

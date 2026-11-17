@@ -40,6 +40,8 @@ type user struct {
 	Searchable     bool      `json:",omitempty"` // found by name or exact email in friend search; off unless chosen
 	NoBirthdayMail bool      `json:",omitempty"`
 	BirthdayMailed []string  `json:",omitempty"` // keys of birthday emails already queued
+	// Suggested holds ideas friends have suggested for this person. They are never shown to this person.
+	Suggested []suggestion `json:",omitempty"`
 }
 
 type session struct {

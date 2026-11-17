@@ -15,7 +15,7 @@ import {
 import { header } from "../ui/navigation.js";
 import { $, esc } from "../ui/dom.js";
 import { hue, plural } from "../ui/format.js";
-import { errorBox } from "../ui/forms.js";
+import { errorBox, field } from "../ui/forms.js";
 import { wishesHTML } from "../ui/wish-cards.js";
 import { notify } from "../ui/toast.js";
 import { route } from "../core/router.js";
@@ -259,6 +259,58 @@ const friendClaimFor = (fid) => (w) => {
 const friendWishes = (fid, list, name) =>
   `<section id="friend-wishes"><h2 tabindex="-1">${esc(name)}’s ideas</h2>${list.length ? wishesHTML(list, false, friendClaimFor(fid)) : `<p class="muted">No ideas yet. Anything ${esc(name)} shows to friends will appear here.</p>`}</section>`;
 
+// Suggestions: ideas friends add for someone, shown only to that person's other friends, apart from their own list.
+const suggestionCard = (fid) => (s) => {
+  const t = esc(s.title),
+    by = s.own
+      ? "You suggested this"
+      : `Suggested by ${esc(s.by || "a friend")}`,
+    own = s.own
+      ? `<button type="button" class="quiet" data-action="suggest-edit" data-friend="${fid}" data-id="${s.id}" aria-label="Edit ${t}">Edit</button><button type="button" class="quiet" data-action="suggest-remove" data-friend="${fid}" data-id="${s.id}" aria-label="Remove ${t}">Remove</button>`
+      : "";
+  let claim;
+  if (s.claim === "mine")
+    claim = `<p class="tag">You’re getting this.</p><button type="button" class="quiet" data-action="suggest-claim" data-friend="${fid}" data-id="${s.id}" data-on="false" aria-label="Undo: you’re getting ${t}">Undo</button>`;
+  else if (s.claim === "other")
+    claim = `<p class="tag">Someone else is getting this one.</p>`;
+  else
+    claim = `<button type="button" class="secondary small" data-action="suggest-claim" data-friend="${fid}" data-id="${s.id}" data-on="true" aria-label="I’m getting this: ${t}">I’m getting this</button>`;
+  return `<p class="aud">${by}</p><div class="claim">${claim}${own}</div>`;
+};
+
+const friendSuggestions = (fid, list, name) =>
+  `<section id="friend-suggestions"><div class="grid-head"><h2 tabindex="-1" class="wrap">Suggested by friends</h2><button type="button" class="secondary small" data-action="suggest-add" data-friend="${fid}">Suggest an idea</button></div><p class="muted">Ideas ${esc(name)}’s friends have added. ${esc(name)} didn’t ask for these and can’t see them.</p>${(list || []).length ? wishesHTML(list, false, suggestionCard(fid)) : `<p class="muted">No suggestions yet.</p>`}</section>`;
+
+let shownSuggestions = [];
+
+function suggestionModal(fid, name, s = {}) {
+  modal(
+    s.id ? "Edit suggestion" : `Suggest an idea for ${name}`,
+    `<p class="muted">${esc(name)}’s other friends will see this with your name on it. ${esc(name)} won’t.</p><form data-ff="suggestion" data-friend="${esc(fid)}">${errorBox()}<input type="hidden" name="id" value="${esc(s.id || "")}">${field("title", "What is it?", "text", s.title || "", 'required maxlength="120" autofocus placeholder="e.g. A pottery class"')}${field("price", 'Rough price <span class="optional">(optional)</span>', "text", s.price || "", 'maxlength="60" placeholder="e.g. about £25"')}${field("url", 'Link <span class="optional">(optional)</span>', "url", s.url || "", 'maxlength="2000" placeholder="https://"')}<div class="field"><label for="note">Details <span class="optional">(optional)</span></label><textarea name="note" id="note" maxlength="1000" placeholder="Why it would suit them, size, where to buy it.">${esc(s.note || "")}</textarea></div><button class="full">Save</button></form>`,
+  );
+}
+
+// After a suggestion changes, repaint it wherever it is shown: a friend's page or a group gift for them.
+async function repaintSuggestions(fid, r) {
+  let list = r.suggestions,
+    name = r.name;
+  if (
+    state.current?.kind === "group" &&
+    location.hash.startsWith("#exchange/")
+  ) {
+    state.current = await api("exchanges/" + state.current.id);
+    list = state.current.for.suggestions;
+    name = state.current.for.name;
+  } else friendPageData = r;
+  shownSuggestions = list || [];
+  $("#friend-suggestions").outerHTML = friendSuggestions(fid, list, name);
+}
+
+const suggestionContext = () =>
+  state.current?.kind === "group" && location.hash.startsWith("#exchange/")
+    ? state.current.for
+    : friendPageData;
+
 const claimNotice = (name) =>
   `<p class="muted">Marking an idea tells your other friends, and anyone else buying for ${esc(name)}, that someone has it. ${esc(name)} is never told, and can’t see which ideas are marked.</p>`;
 
@@ -267,6 +319,7 @@ async function friendPage(id, version) {
   if (version !== state.routeVersion) return;
   friendPageData = f;
   shownWishes = f.wishes;
+  shownSuggestions = f.suggestions || [];
   header("friends");
   const today = utcToday(),
     b = f.birthday,
@@ -277,7 +330,7 @@ async function friendPage(id, version) {
         ? new Date(birthdayNext(b, today)).getUTCFullYear() - b.year
         : 0;
   $("#main").innerHTML =
-    `<a class="back" href="#friends/people">Back to friends</a><div class="page-head"><div><h1 class="wrap">${n2}</h1>${b ? `<span class="status">${n === 0 ? "Birthday today" : n <= 30 ? "Birthday " + inDays(n) : "Birthday " + fmt({ day: "numeric", month: "long" }, birthdayNext(b, today))}</span>` : ""}</div></div><dl class="facts"><div><dt class="label">Birthday</dt><dd>${b ? fmt({ day: "numeric", month: "long" }, Date.UTC(2000, b.month - 1, b.day)) : "Not shared"}</dd></div>${t ? `<div><dt class="label">Turns</dt><dd>${t}</dd></div>` : ""}<div><dt class="label">On their list</dt><dd>${f.wishes.length ? plural(f.wishes.length, "idea", "ideas") : "None yet"}</dd></div></dl><div class="detail-main measure">${claimNotice(f.name)}${friendWishes(f.id, f.wishes, f.name)}<div class="after"><details class="rem-change"><summary>Manage friend</summary><div class="rem-body"><p>Removing a friend stops you seeing each other’s birthdays and lists, and releases anything either of you had marked. Nobody is sent a message.</p><button type="button" class="secondary" data-action="friend-remove" data-id="${esc(f.id)}">Remove friend</button></div></details></div></div>`;
+    `<a class="back" href="#friends/people">Back to friends</a><div class="page-head"><div><h1 class="wrap">${n2}</h1>${b ? `<span class="status">${n === 0 ? "Birthday today" : n <= 30 ? "Birthday " + inDays(n) : "Birthday " + fmt({ day: "numeric", month: "long" }, birthdayNext(b, today))}</span>` : ""}</div></div><dl class="facts"><div><dt class="label">Birthday</dt><dd>${b ? fmt({ day: "numeric", month: "long" }, Date.UTC(2000, b.month - 1, b.day)) : "Not shared"}</dd></div>${t ? `<div><dt class="label">Turns</dt><dd>${t}</dd></div>` : ""}<div><dt class="label">On their list</dt><dd>${f.wishes.length ? plural(f.wishes.length, "idea", "ideas") : "None yet"}</dd></div></dl><div class="detail-main measure">${claimNotice(f.name)}${friendWishes(f.id, f.wishes, f.name)}${friendSuggestions(f.id, f.suggestions, f.name)}<div class="after"><details class="rem-change"><summary>Manage friend</summary><div class="rem-body"><p>Removing a friend stops you seeing each other’s birthdays and lists, and releases anything either of you had marked. Nobody is sent a message.</p><button type="button" class="secondary" data-action="friend-remove" data-id="${esc(f.id)}">Remove friend</button></div></details></div></div>`;
 }
 
 // Account page: your birthday.
@@ -297,7 +350,12 @@ function groupSection(e) {
   shownWishes = f.wishes || [];
   if (!f.friends)
     return `<section id="friend-wishes"><h2 class="wrap">${esc(f.name)}’s ideas</h2><p class="notice">You and ${esc(f.name)} aren’t friends any more, so their list isn’t shown. Add them as a friend again to see it.</p></section>`;
-  return claimNotice(f.name) + friendWishes(f.id, shownWishes, f.name);
+  shownSuggestions = f.suggestions || [];
+  return (
+    claimNotice(f.name) +
+    friendWishes(f.id, shownWishes, f.name) +
+    friendSuggestions(f.id, shownSuggestions, f.name)
+  );
 }
 
 const busy = async (form, fn) => {
@@ -357,6 +415,37 @@ function initFriends() {
             "Removed. Anything either of you had marked on the other’s list is released.",
           );
           break;
+        case "suggestion": {
+          const fid = form.dataset.friend;
+          const r = await api(`friends/${fid}/suggestions`, {
+            id: data.id,
+            title: data.title,
+            price: data.price,
+            url: data.url,
+            note: data.note,
+          });
+          $("#dialog").close();
+          await repaintSuggestions(fid, r);
+          $("#friend-suggestions h2").focus();
+          notify(
+            data.id
+              ? "Suggestion saved."
+              : `Suggested. ${r.name}’s other friends can see it now.`,
+          );
+          break;
+        }
+        case "suggestion-remove": {
+          const fid = form.dataset.friend;
+          const r = await api(
+            `friends/${fid}/suggestions/${form.dataset.id}/delete`,
+            {},
+          );
+          $("#dialog").close();
+          await repaintSuggestions(fid, r);
+          $("#friend-suggestions h2").focus();
+          notify("Suggestion removed.");
+          break;
+        }
         case "friend-rotate": {
           friendsData = await api("friends/rotate", {});
           $("#dialog").close();
@@ -550,6 +639,55 @@ function initFriends() {
               notify("Couldn’t open sharing. Use Copy link instead.");
           }
           break;
+        case "suggest-add":
+        case "suggest-edit": {
+          const ctx = suggestionContext(),
+            s =
+              action === "suggest-edit"
+                ? shownSuggestions.find((x) => x.id === b.dataset.id)
+                : {};
+          if (!ctx || !s) break;
+          suggestionModal(b.dataset.friend, ctx.name, s);
+          break;
+        }
+        case "suggest-remove": {
+          const s = shownSuggestions.find((x) => x.id === b.dataset.id);
+          if (!s) break;
+          modal(
+            "Remove this suggestion?",
+            `<p>“${esc(s.title)}” will no longer be shown to anyone. If someone had said they were getting it, they won’t see it any more either.</p><form data-ff="suggestion-remove" data-friend="${esc(b.dataset.friend)}" data-id="${esc(s.id)}">${errorBox()}<div class="dialog-actions"><button type="button" class="secondary" data-action="close" autofocus>Cancel</button><button>Remove suggestion</button></div></form>`,
+          );
+          break;
+        }
+        case "suggest-claim": {
+          const on = b.dataset.on === "true",
+            id = b.dataset.id,
+            fid = b.dataset.friend;
+          if (saving.has("sclaim" + id)) break;
+          saving.add("sclaim" + id);
+          try {
+            const r = await api(`friends/${fid}/suggestions/${id}/claim`, {
+              claim: on,
+            });
+            await repaintSuggestions(fid, r);
+            (
+              $(
+                `#friend-suggestions [data-action="suggest-claim"][data-id="${id}"]`,
+              ) || $("#friend-suggestions h2")
+            ).focus();
+            notify(
+              on
+                ? "Marked. Their other friends will see that someone has it."
+                : "Released.",
+            );
+          } catch (err) {
+            notify(err.message);
+            if (err.status === 409 || err.status === 404) await route();
+          } finally {
+            saving.delete("sclaim" + id);
+          }
+          break;
+        }
         case "friend-claim": {
           const on = b.dataset.on === "true",
             id = b.dataset.id,

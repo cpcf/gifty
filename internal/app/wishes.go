@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -190,17 +189,8 @@ func (a *application) handleSaveWish(u *user, r *http.Request) (any, error) {
 	if err := readJSON(r, &in); err != nil {
 		return nil, err
 	}
-	in.Title = strings.TrimSpace(in.Title)
-	in.URL = strings.TrimSpace(in.URL)
-	in.Price = strings.TrimSpace(in.Price)
-	if in.Title == "" || len(in.Title) > 120 || len(in.Note) > 1000 || len(in.URL) > 2000 || len(in.Price) > 60 {
-		return nil, bad("Add a title up to 120 characters, a note up to 1,000 characters and a price up to 60 characters.")
-	}
-	if in.URL != "" {
-		p, err := url.Parse(in.URL)
-		if err != nil || (p.Scheme != "https" && p.Scheme != "http") || p.Host == "" || p.User != nil {
-			return nil, bad("Use a full link starting with https:// or http://.")
-		}
+	if err := ideaFields(&in.Title, &in.URL, &in.Note, &in.Price); err != nil {
+		return nil, err
 	}
 	scope := []string{}
 	for _, id := range in.Exchanges {

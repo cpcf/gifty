@@ -157,6 +157,7 @@ nav a{white-space:nowrap}
 
 .grid-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .grid-head .num{white-space:nowrap}
+#friend-suggestions{margin-top:40px}#friend-suggestions .grid-head{align-items:center;flex-wrap:wrap}#friend-suggestions .grid-head h2{margin:0}
 
 aside .sheet+.sheet{margin-top:16px}
 aside h2{font-size:16px}
