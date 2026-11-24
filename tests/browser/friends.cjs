@@ -229,7 +229,11 @@ const future = (days) => {
   assert.match(ics.text, /RRULE:FREQ=YEARLY/);
 
   // 4. Ana's wish list: ideas for friends, for givers, for both and for nobody.
-  const idea = async (p, title, { friends = true, givers = true } = {}) => {
+  const idea = async (
+    p,
+    title,
+    { friends = true, givers = true, repeat = false } = {},
+  ) => {
     await nav(p, "Wish list");
     await p.getByRole("button", { name: "Add idea" }).click();
     await p.getByLabel("What is it?").fill(title);
@@ -237,6 +241,10 @@ const future = (days) => {
       g = p.getByRole("checkbox", { name: /^Whoever buys for me/ });
     if (friends !== (await f.isChecked())) await f.click();
     if (givers !== (await g.isChecked())) await g.click();
+    if (repeat)
+      await p
+        .getByRole("checkbox", { name: /^Happy to get more than one/ })
+        .check();
     await p.getByRole("button", { name: "Save", exact: true }).click();
     await p.getByRole("heading", { name: title }).waitFor();
   };
@@ -255,6 +263,11 @@ const future = (days) => {
   await ana.getByText("Seen by friends only").waitFor();
   await ana.getByText("Only you can see this").waitFor();
   await ana.getByText("Seen by friends and by whoever buys for you").waitFor();
+  await idea(ana, "Book tokens", { repeat: true });
+  await ana
+    .locator(".wishes li", { hasText: "Book tokens" })
+    .getByText("Happy to get more than one")
+    .waitFor();
   await audit(ana);
   await shot(ana, "wishes-own");
   await ana.getByRole("button", { name: "Add idea" }).click();
@@ -285,6 +298,11 @@ const future = (days) => {
     0,
   );
   await ben.getByText("Ana is never told").waitFor();
+  // An idea Ana is happy to get more than one of can't be marked, so nobody else is put off it.
+  const tokens = ben.locator(".wishes li", { hasText: "Book tokens" });
+  await tokens.getByText("Happy to get more than one").waitFor();
+  await tokens.getByText("No need to mark this one.").waitFor();
+  assert.equal(await tokens.getByRole("button").count(), 0);
   await audit(ben);
   await shot(ben, "friend-page");
   await ben

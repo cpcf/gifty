@@ -16,7 +16,7 @@ import { header } from "../ui/navigation.js";
 import { $, esc } from "../ui/dom.js";
 import { hue, plural } from "../ui/format.js";
 import { errorBox, field } from "../ui/forms.js";
-import { wishesHTML } from "../ui/wish-cards.js";
+import { wishesHTML, repeatHTML } from "../ui/wish-cards.js";
 import { notify } from "../ui/toast.js";
 import { route } from "../core/router.js";
 import { saving } from "../core/operations.js";
@@ -249,6 +249,7 @@ const friendClaimFor = (fid) => (w) => {
   const t = esc(w.title);
   if (w.status)
     return `<div class="claim"><p class="tag">${w.status === "got" ? "They’ve got this now." : "They don’t want this any more."} Check before you buy it.</p><button type="button" class="quiet" data-action="friend-claim" data-friend="${fid}" data-id="${w.id}" data-on="false" aria-label="Stop tracking ${t}">Stop tracking</button></div>`;
+  if (w.repeat && !w.claim) return repeatHTML;
   if (w.claim === "mine")
     return `<div class="claim"><p class="tag">You’re getting this.</p><button type="button" class="quiet" data-action="friend-claim" data-friend="${fid}" data-id="${w.id}" data-on="false" aria-label="Undo: you’re getting ${t}">Undo</button></div>`;
   if (w.claim === "other")

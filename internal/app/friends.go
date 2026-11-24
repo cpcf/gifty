@@ -393,6 +393,9 @@ func (a *application) claimAsFriend(u, owner *user, r *http.Request) error {
 	if !w.Friends || (w.Status != "" && !mine) {
 		return problem{404, "Gift idea not found."}
 	}
+	if w.Repeat {
+		return bad(repeatClaim)
+	}
 	switch {
 	case w.ClaimedBy != "" && !mine:
 		return problem{409, "Someone else is already getting this one."}

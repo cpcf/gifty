@@ -29,6 +29,9 @@ type wish struct {
 	// Status is set by the owner when the idea no longer needs a gift: "got" (they have it) or "dropped" (they
 	// don't want it any more). Sorted ideas are hidden from the people buying for them.
 	Status string `json:"status,omitempty"`
+	// Repeat is set by the owner for things they're glad to get again and again, from more than one person
+	// (vouchers, consumables). Nobody claims a repeat idea, so it never shows as taken.
+	Repeat bool `json:"repeat,omitempty"`
 	// ClaimedBy is the giver who said they are getting this, and ClaimedIn the exchange they are giving in. The
 	// owner is never told; other givers see only that someone has it.
 	ClaimedBy string    `json:"claimedBy,omitempty"`
@@ -57,12 +60,13 @@ type wishOut struct {
 	NoExchanges bool     `json:"noExchanges,omitempty"`
 	Images      []string `json:"images,omitempty"`
 	Status      string   `json:"status,omitempty"`
+	Repeat      bool     `json:"repeat,omitempty"`
 	// Claim is only sent to a giver: "mine" or "other".
 	Claim string `json:"claim,omitempty"`
 }
 
 func publicWish(w wish) wishOut {
-	out := wishOut{ID: w.ID, Title: w.Title, URL: w.URL, Note: w.Note, Price: w.Price, Exchanges: w.Exchanges, Friends: w.Friends, NoExchanges: w.NoExchanges, Status: w.Status}
+	out := wishOut{ID: w.ID, Title: w.Title, URL: w.URL, Note: w.Note, Price: w.Price, Exchanges: w.Exchanges, Friends: w.Friends, NoExchanges: w.NoExchanges, Status: w.Status, Repeat: w.Repeat}
 	for i := range w.Photos {
 		out.Images = append(out.Images, imageURL(w.ID, i))
 	}
@@ -130,6 +134,9 @@ func (a *application) claim(e *exchange, u *user, r *http.Request) error {
 	if !w.forExchange(e.ID) || (w.Status != "" && !mine) {
 		return problem{404, "Gift idea not found."}
 	}
+	if w.Repeat {
+		return bad(repeatClaim)
+	}
 	switch {
 	case w.ClaimedBy != "" && !mine:
 		return problem{409, "Someone else is already getting this one."}
@@ -140,6 +147,9 @@ func (a *application) claim(e *exchange, u *user, r *http.Request) error {
 	}
 	return nil
 }
+
+// repeatClaim refuses a claim on an idea its owner is happy to get more than once.
+const repeatClaim = "No need to mark this one. They’re happy to get more than one."
 
 // clearClaims releases every idea claim that match selects.
 func (a *application) clearClaims(match func(*wish) bool) {
@@ -181,6 +191,8 @@ func (a *application) handleSaveWish(u *user, r *http.Request) (any, error) {
 		// Friends shows the idea to friends; NoExchanges keeps it from whoever buys for you.
 		Friends     bool `json:"friends"`
 		NoExchanges bool `json:"noExchanges"`
+		// Repeat says the owner is happy to get this more than once, from anyone.
+		Repeat bool `json:"repeat"`
 		// Photos, when present, is the idea's whole photo list in order: each entry is either a
 		// photo already on the idea (its /image/ URL) or a new one as a data URI. Absent means
 		// leave the photos alone.
@@ -218,10 +230,10 @@ func (a *application) handleSaveWish(u *user, r *http.Request) (any, error) {
 	if in.NoExchanges {
 		scope = []string{}
 	}
-	w.Title, w.URL, w.Note, w.Price, w.Exchanges, w.Friends, w.NoExchanges = in.Title, in.URL, in.Note, in.Price, scope, in.Friends, in.NoExchanges
-	// A claim ends when its holder is no longer meant to see the idea.
+	w.Title, w.URL, w.Note, w.Price, w.Exchanges, w.Friends, w.NoExchanges, w.Repeat = in.Title, in.URL, in.Note, in.Price, scope, in.Friends, in.NoExchanges, in.Repeat
+	// A claim ends when its holder is no longer meant to see the idea, or when nobody needs to claim it.
 	if w.ClaimedBy != "" {
-		if w.ClaimedIn == friendClaim && !w.Friends || w.ClaimedIn != friendClaim && (w.NoExchanges || len(scope) > 0 && !slices.Contains(scope, w.ClaimedIn)) {
+		if w.Repeat || w.ClaimedIn == friendClaim && !w.Friends || w.ClaimedIn != friendClaim && (w.NoExchanges || len(scope) > 0 && !slices.Contains(scope, w.ClaimedIn)) {
 			w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
 		}
 	}

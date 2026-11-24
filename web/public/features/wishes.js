@@ -97,10 +97,14 @@ function scopeField(w) {
   return `<fieldset class="choices"><legend>Who can see this idea</legend><label class="check"><input type="checkbox" name="friends" ${friends ? "checked" : ""}><span>Friends<span class="hint">Everyone you’ve added as a friend, and no one else.</span></span></label><label class="check"><input type="checkbox" name="givers" ${givers ? "checked" : ""}><span>Whoever buys for me in an exchange<span class="hint">${myExchanges.length ? "Choose which exchanges below." : "Whoever draws your name sees it."}</span></span></label>${myExchanges.length ? `<div class="nested indent"><label class="check"><input type="radio" name="scope" value="all" ${all ? "checked" : ""}><span>Every exchange</span></label><label class="check"><input type="radio" name="scope" value="some" ${all ? "" : "checked"}><span>Only some exchanges</span></label><div class="nested indent">${myExchanges.map((e) => `<label class="check"><input type="checkbox" name="exchanges" value="${e.id}" ${chosen.includes(e.id) ? "checked" : ""}><span class="wrap">${esc(e.name)}</span></label>`).join("")}</div></div>` : ""}<p class="hint">Tick neither and the idea is only for you.</p></fieldset>`;
 }
 
+function repeatField(w) {
+  return `<div class="field"><label class="check"><input type="checkbox" name="repeat" ${w.repeat ? "checked" : ""}><span>Happy to get more than one<span class="hint">For things like vouchers or coffee. Nobody marks it as theirs, so several people can give it, and it stays on your list.</span></span></label></div>`;
+}
+
 function wishModal(w = {}) {
   modal(
     w.id ? "Edit idea" : "Add idea",
-    `<form data-form="wish">${errorBox()}<input type="hidden" name="id" value="${esc(w.id || "")}">${scopeField(w)}${field("title", "What is it?", "text", w.title || "", 'required maxlength="120" autofocus placeholder="e.g. Wool socks, size 6–8"')}${field("price", 'Rough price <span class="optional">(optional)</span>', "text", w.price || "", 'maxlength="60" placeholder="e.g. about £25"')}${field("url", 'Link <span class="optional">(optional)</span>', "url", w.url || "", 'maxlength="2000" placeholder="https://"')}<div class="field"><label for="note">Details <span class="optional">(optional)</span></label><textarea name="note" id="note" maxlength="1000" placeholder="Size, colour, where to buy it.">${esc(w.note || "")}</textarea></div>${photoField(w)}<button class="full">Save</button></form>`,
+    `<form data-form="wish">${errorBox()}<input type="hidden" name="id" value="${esc(w.id || "")}">${scopeField(w)}${field("title", "What is it?", "text", w.title || "", 'required maxlength="120" autofocus placeholder="e.g. Wool socks, size 6–8"')}${field("price", 'Rough price <span class="optional">(optional)</span>', "text", w.price || "", 'maxlength="60" placeholder="e.g. about £25"')}${field("url", 'Link <span class="optional">(optional)</span>', "url", w.url || "", 'maxlength="2000" placeholder="https://"')}<div class="field"><label for="note">Details <span class="optional">(optional)</span></label><textarea name="note" id="note" maxlength="1000" placeholder="Size, colour, where to buy it.">${esc(w.note || "")}</textarea></div>${repeatField(w)}${photoField(w)}<button class="full">Save</button></form>`,
   );
 }
 
@@ -132,6 +136,7 @@ function initWishes() {
             exchanges,
             friends,
             noExchanges: !givers,
+            repeat: fd.has("repeat"),
             photos: photos.map((p) => p.value),
           });
         }
