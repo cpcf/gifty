@@ -39,9 +39,16 @@ type exchange struct {
 	For string `json:",omitempty"`
 }
 
+// over is whether the exchange date has passed, in UTC days like reminders. A date that can't be read never has.
+func (e *exchange) over(now time.Time) bool {
+	date, err := time.Parse("2006-01-02", e.Date)
+	return err == nil && midnight(now).After(date)
+}
+
 // removeExchange deletes an exchange and clears it from the scope of ideas that named it.
 func (a *application) removeExchange(id string) {
 	a.dropped = true
+	a.settleClaims(time.Now()) // or a gift already given would be offered again
 	delete(a.state.Exchanges, id)
 	for _, v := range a.state.Users {
 		// An idea meant only for this exchange goes with it: with no exchange left in its scope it would

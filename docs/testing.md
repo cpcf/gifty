@@ -48,7 +48,7 @@ Statement coverage was about 88% before the structural refactor (`go test -cover
 - group gifts through their life (edit can't change who it is for, removing and leaving, archiving), white elephants through theirs (leaving and removal before and after entries close, a deleted account keeping its place, reminders that stop when the gift is ready)
 - ideas: limits, validation, edits that keep what wasn't sent; friends, birthdays and kinds surviving a restart; a data file from before any of this still loading
 - nested public modules and legacy asset URLs, content types, shared security headers, HEAD and ETag revalidation, and refusing private source/test paths
-- keeping pairs apart (feasibility, tight rules, 100 people, pruning, one pair per person, organiser-only), anonymous messages (privacy between members, limits, email only when a conversation changes hands), claims and sorted ideas (never shown to the owner, cleaned up with accounts and exchanges), reveal day and the calendar file
+- keeping pairs apart (feasibility, tight rules, 100 people, pruning, one pair per person, organiser-only), anonymous messages (privacy between members, limits, email only when a conversation changes hands), claims and sorted ideas (never shown to the owner, cleaned up with accounts and exchanges, moved to "Done with" the day after the exchange and not before), reveal day and the calendar file
 
 ## Browser
 

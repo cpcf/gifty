@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -27,7 +28,8 @@ type wish struct {
 	// Images held photos as data URIs in data files from before the photos directory. openApp moves them to Photos.
 	Images []string `json:"images,omitempty"`
 	// Status is set by the owner when the idea no longer needs a gift: "got" (they have it) or "dropped" (they
-	// don't want it any more). Sorted ideas are hidden from the people buying for them.
+	// don't want it any more), or by settleClaims after an exchange. Sorted ideas are hidden from the people buying
+	// for them.
 	Status string `json:"status,omitempty"`
 	// Repeat is set by the owner for things they're glad to get again and again, from more than one person
 	// (vouchers, consumables). Nobody claims a repeat idea, so it never shows as taken.
@@ -162,6 +164,43 @@ func (a *application) clearClaims(match func(*wish) bool) {
 	}
 }
 
+// claimOver is whether the idea was claimed in an exchange whose date has passed.
+func (a *application) claimOver(w *wish, now time.Time) bool {
+	e := a.state.Exchanges[w.ClaimedIn]
+	return w.ClaimedBy != "" && e != nil && e.over(now)
+}
+
+// settleClaims takes ideas claimed in an exchange as given once its date has passed: they move to "Done with" as got,
+// and the claim is released so the owner can put one back for good. It goes by the date alone, never by archiving,
+// revealing or a gift being ready. It reports whether anything changed.
+func (a *application) settleClaims(now time.Time) bool {
+	changed := false
+	for _, u := range a.state.Users {
+		for i := range u.Wishes {
+			if w := &u.Wishes[i]; w.Status == "" && !w.Repeat && a.claimOver(w, now) {
+				w.Status = "got"
+				w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+// settleLoop settles claims at start and every minute. It is separate from mailLoop so it runs with email off.
+func (a *application) settleLoop() {
+	for {
+		a.mu.Lock()
+		if a.settleClaims(time.Now()) {
+			if err := a.save(); err != nil {
+				log.Printf("saving settled claims: %v", err)
+			}
+		}
+		a.mu.Unlock()
+		time.Sleep(time.Minute)
+	}
+}
+
 // setStatus marks one of u's ideas as sorted ("got", "dropped") or puts it back on the list (""). Sorted ideas
 // are hidden from the people buying for u.
 func (a *application) setStatus(u *user, id string, r *http.Request) error {
@@ -176,7 +215,12 @@ func (a *application) setStatus(u *user, id string, r *http.Request) error {
 	if i < 0 {
 		return problem{404, "Gift idea not found."}
 	}
-	u.Wishes[i].Status = in.Status
+	w := &u.Wishes[i]
+	// Sorted ideas keep their claim, so one put back after the exchange would only be settled again.
+	if in.Status == "" && w.Status != "" && a.claimOver(w, time.Now()) {
+		w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+	}
+	w.Status = in.Status
 	return nil
 }
 

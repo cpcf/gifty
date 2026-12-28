@@ -77,8 +77,10 @@ func New(c Config) (*application, error) {
 // Handler is the complete HTTP surface, including the shared security headers.
 func (a *application) Handler() http.Handler { return a.handler() }
 
-// StartBackground starts the existing mail and security-monitoring workers after configuration.
+// StartBackground starts the workers after configuration: settling claims always, mail and security monitoring when
+// email is on.
 func (a *application) StartBackground() {
+	go a.settleLoop()
 	if !a.mailOn() {
 		return
 	}
