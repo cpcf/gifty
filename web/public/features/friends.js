@@ -257,8 +257,14 @@ const friendClaimFor = (fid) => (w) => {
   return `<div class="claim"><button type="button" class="secondary small" data-action="friend-claim" data-friend="${fid}" data-id="${w.id}" data-on="true" aria-label="I’m getting this: ${t}">I’m getting this</button></div>`;
 };
 
-const friendWishes = (fid, list, name) =>
-  `<section id="friend-wishes"><h2 tabindex="-1">${esc(name)}’s ideas</h2>${list.length ? wishesHTML(list, false, friendClaimFor(fid)) : `<p class="muted">No ideas yet. Anything ${esc(name)} shows to friends will appear here.</p>`}</section>`;
+// Their birthday list, if there is anything on it, then their other ideas.
+const friendWishes = (fid, list, name) => {
+  const n = esc(name),
+    birthday = list.filter((w) => w.birthday),
+    ideas = list.filter((w) => !w.birthday),
+    cards = (items) => wishesHTML(items, false, friendClaimFor(fid));
+  return `<div id="friend-wishes">${birthday.length ? `<section id="friend-birthday"><h2 tabindex="-1" class="wrap">${n}’s birthday list</h2><p class="muted">A few days after their birthday, ideas marked here move off the list. ${n} can tell then that someone had marked them, but not who.</p>${cards(birthday)}</section>` : ""}<section id="friend-ideas"><h2 tabindex="-1" class="wrap">${birthday.length ? "Other ideas" : `${n}’s ideas`}</h2>${ideas.length ? cards(ideas) : `<p class="muted">${birthday.length ? "None yet." : `No ideas yet. Anything ${n} shows to friends will appear here.`}</p>`}</section></div>`;
+};
 
 // Suggestions: ideas friends add for someone, shown only to that person's other friends, apart from their own list.
 const suggestionCard = (fid) => (s) => {

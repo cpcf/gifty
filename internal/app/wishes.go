@@ -22,6 +22,9 @@ type wish struct {
 	// whatever Exchanges says, so an idea can be for friends only.
 	Friends     bool `json:"friends,omitempty"`
 	NoExchanges bool `json:"noExchanges,omitempty"`
+	// Birthday puts the idea on the owner's birthday list. It is always saved with Friends and NoExchanges set, so those
+	// two alone decide who can see it, and only the lists tell it apart from other ideas for friends.
+	Birthday bool `json:"birthday,omitempty"`
 	// Photos are the idea's photos in display order, stored as files beside the data file (see photos.go). Clients
 	// are never sent them, only same-origin URLs to fetch the bytes from /image/.
 	Photos []photo `json:"photos,omitempty"`
@@ -60,6 +63,7 @@ type wishOut struct {
 	// Friends and NoExchanges are only sent to the owner.
 	Friends     bool     `json:"friends,omitempty"`
 	NoExchanges bool     `json:"noExchanges,omitempty"`
+	Birthday    bool     `json:"birthday,omitempty"`
 	Images      []string `json:"images,omitempty"`
 	Status      string   `json:"status,omitempty"`
 	Repeat      bool     `json:"repeat,omitempty"`
@@ -68,7 +72,7 @@ type wishOut struct {
 }
 
 func publicWish(w wish) wishOut {
-	out := wishOut{ID: w.ID, Title: w.Title, URL: w.URL, Note: w.Note, Price: w.Price, Exchanges: w.Exchanges, Friends: w.Friends, NoExchanges: w.NoExchanges, Status: w.Status, Repeat: w.Repeat}
+	out := wishOut{ID: w.ID, Title: w.Title, URL: w.URL, Note: w.Note, Price: w.Price, Exchanges: w.Exchanges, Friends: w.Friends, NoExchanges: w.NoExchanges, Birthday: w.Birthday, Status: w.Status, Repeat: w.Repeat}
 	for i := range w.Photos {
 		out.Images = append(out.Images, imageURL(w.ID, i))
 	}
@@ -172,14 +176,19 @@ func (a *application) claimOver(w *wish, now time.Time) bool {
 
 // settleClaims takes ideas claimed in an exchange as given once its date has passed: they move to "Done with" as got,
 // and the claim is released so the owner can put one back for good. It goes by the date alone, never by archiving,
-// revealing or a gift being ready. It reports whether anything changed.
+// revealing or a gift being ready. Marked ideas on a birthday list go the same way when friends' claims end (see endMark),
+// here as well as in birthdays because that only runs with email on. It reports whether anything changed.
 func (a *application) settleClaims(now time.Time) bool {
 	changed := false
 	for _, u := range a.state.Users {
 		for i := range u.Wishes {
-			if w := &u.Wishes[i]; w.Status == "" && !w.Repeat && a.claimOver(w, now) {
+			w := &u.Wishes[i]
+			if w.Status == "" && !w.Repeat && a.claimOver(w, now) {
 				w.Status = "got"
 				w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+				changed = true
+			}
+			if w.Birthday && u.endMark(w, now) {
 				changed = true
 			}
 		}
@@ -216,8 +225,8 @@ func (a *application) setStatus(u *user, id string, r *http.Request) error {
 		return problem{404, "Gift idea not found."}
 	}
 	w := &u.Wishes[i]
-	// Sorted ideas keep their claim, so one put back after the exchange would only be settled again.
-	if in.Status == "" && w.Status != "" && a.claimOver(w, time.Now()) {
+	// Sorted ideas keep their claim, so one put back after the exchange or birthday would only be settled again.
+	if in.Status == "" && w.Status != "" && (a.claimOver(w, time.Now()) || w.Birthday && u.lapsed(w, time.Now())) {
 		w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
 	}
 	w.Status = in.Status
@@ -235,6 +244,8 @@ func (a *application) handleSaveWish(u *user, r *http.Request) (any, error) {
 		// Friends shows the idea to friends; NoExchanges keeps it from whoever buys for you.
 		Friends     bool `json:"friends"`
 		NoExchanges bool `json:"noExchanges"`
+		// Birthday puts it on the birthday list, which is for friends only whatever else is sent.
+		Birthday bool `json:"birthday"`
 		// Repeat says the owner is happy to get this more than once, from anyone.
 		Repeat bool `json:"repeat"`
 		// Photos, when present, is the idea's whole photo list in order: each entry is either a
@@ -247,6 +258,9 @@ func (a *application) handleSaveWish(u *user, r *http.Request) (any, error) {
 	}
 	if err := ideaFields(&in.Title, &in.URL, &in.Note, &in.Price); err != nil {
 		return nil, err
+	}
+	if in.Birthday {
+		in.Friends, in.NoExchanges = true, true
 	}
 	scope := []string{}
 	for _, id := range in.Exchanges {
@@ -274,7 +288,11 @@ func (a *application) handleSaveWish(u *user, r *http.Request) (any, error) {
 	if in.NoExchanges {
 		scope = []string{}
 	}
-	w.Title, w.URL, w.Note, w.Price, w.Exchanges, w.Friends, w.NoExchanges, w.Repeat = in.Title, in.URL, in.Note, in.Price, scope, in.Friends, in.NoExchanges, in.Repeat
+	// A mark from before the last birthday, which only email being on would have ended, mustn't move the idea now.
+	if in.Birthday && !w.Birthday && u.lapsed(&w, time.Now()) {
+		w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+	}
+	w.Title, w.URL, w.Note, w.Price, w.Exchanges, w.Friends, w.NoExchanges, w.Birthday, w.Repeat = in.Title, in.URL, in.Note, in.Price, scope, in.Friends, in.NoExchanges, in.Birthday, in.Repeat
 	// A claim ends when its holder is no longer meant to see the idea, or when nobody needs to claim it.
 	if w.ClaimedBy != "" {
 		if w.Repeat || w.ClaimedIn == friendClaim && !w.Friends || w.ClaimedIn != friendClaim && (w.NoExchanges || len(scope) > 0 && !slices.Contains(scope, w.ClaimedIn)) {

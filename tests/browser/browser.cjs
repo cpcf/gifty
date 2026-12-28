@@ -99,6 +99,7 @@ const base = process.env.GIFTY_TEST_URL || "http://127.0.0.1:8088";
       mimeType: "image/png",
       buffer: png,
     });
+    await p.locator(".photo-item img").waitFor(); // it moves Save down as it appears
     await p.getByRole("button", { name: "Save", exact: true }).click();
     await p
       .getByRole("heading", { name: name + "’s favourite book" })

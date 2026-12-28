@@ -157,7 +157,7 @@ nav a{white-space:nowrap}
 
 .grid-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .grid-head .num{white-space:nowrap}
-#friend-suggestions{margin-top:40px}#friend-suggestions .grid-head{align-items:center;flex-wrap:wrap}#friend-suggestions .grid-head h2{margin:0}
+#friend-birthday{margin-bottom:40px}#friend-suggestions{margin-top:40px}#friend-suggestions .grid-head{align-items:center;flex-wrap:wrap}#friend-suggestions .grid-head h2{margin:0}
 
 aside .sheet+.sheet{margin-top:16px}
 aside h2{font-size:16px}
@@ -188,6 +188,7 @@ aside p{font-size:16px}
 .wish-page>section{max-width:720px}
 .wish-group{margin-bottom:32px}
 .wish-group>.muted{margin:12px 0}
+#wishes-birthday .wishes+button{margin-top:16px}
 .indent{margin-left:32px}
 dialog .choices{margin:4px 0 20px}
 .photos-label{display:block;font-size:14px;font-weight:600;margin:0 0 6px}

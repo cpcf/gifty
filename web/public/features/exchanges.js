@@ -212,7 +212,8 @@ function syncKind(form) {
 }
 
 const seenIn = (w, id) =>
-  !(w.exchanges || []).length || w.exchanges.includes(id);
+  !w.noExchanges &&
+  (!(w.exchanges || []).length || w.exchanges.includes(id));
 
 // What a white elephant or group gift says in place of the wish-list prompt.
 const kindAbout = (e) =>

@@ -392,6 +392,114 @@ const future = (days) => {
     );
   }
 
+  // 5c. The birthday list: Ana adds straight to it, with no exchange, and it stands apart on her page. Ben opens it from
+  // the calendar and marks an idea; Ana sees no trace, and her exchanges leave it out.
+  const birthdayList = ana.locator("#wishes-birthday");
+  await nav(ana, "Wish list");
+  await birthdayList
+    .getByRole("heading", { name: "My birthday list" })
+    .waitFor();
+  await birthdayList.getByText("Nothing on it yet").waitFor();
+  await birthdayList.getByRole("button", { name: "Add birthday idea" }).click();
+  const form = ana.getByRole("dialog");
+  await form.getByRole("heading", { name: "Add birthday idea" }).waitFor();
+  assert.equal(await form.getByLabel(/^On my birthday list/).isChecked(), true);
+  assert.equal(
+    await form.getByText("Who can see this idea").isVisible(),
+    false,
+    "a birthday idea asks who can see it",
+  );
+  await audit(ana);
+  await shot(ana, "birthday-dialog");
+  await form.getByLabel("What is it?").fill("Reading lamp");
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await birthdayList.getByRole("heading", { name: "Reading lamp" }).waitFor();
+  // Editing keeps it there, and an idea already on the wish list can be moved across and back.
+  await ana.getByRole("button", { name: "Edit Reading lamp" }).click();
+  await form.getByLabel(/Rough price/).fill("about £30");
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await birthdayList.getByText("about £30").waitFor();
+  await ana.getByRole("button", { name: "Edit Wool socks" }).click();
+  await form.getByLabel(/^On my birthday list/).check();
+  assert.equal(
+    await form.getByText("Who can see this idea").isVisible(),
+    false,
+  );
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await birthdayList.getByRole("heading", { name: "Wool socks" }).waitFor();
+  await audit(ana);
+  await shot(ana, "wishes-birthday");
+  await ana.getByRole("button", { name: "Edit Wool socks" }).click();
+  await form.getByLabel(/^On my birthday list/).uncheck();
+  assert.deepEqual(
+    [
+      await form.getByRole("checkbox", { name: /^Friends/ }).isChecked(),
+      await form
+        .getByRole("checkbox", { name: /^Whoever buys for me/ })
+        .isChecked(),
+    ],
+    [true, false],
+    "moving an idea off the birthday list offers it to more people",
+  );
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await ana
+    .locator("#wg-friends")
+    .getByRole("heading", { name: "Wool socks" })
+    .waitFor();
+  assert.equal(await birthdayList.locator("li").count(), 1);
+  // Ben gets there from Ana's birthday on the calendar.
+  await nav(ben, "Friends");
+  await ben.locator(".day.today").click();
+  await ben
+    .locator("#day-panel")
+    .getByRole("link", { name: "Ana’s list" })
+    .click();
+  const theirs = ben.locator("#friend-birthday");
+  await theirs.getByRole("heading", { name: "Ana’s birthday list" }).waitFor();
+  assert.equal(await theirs.locator("li").count(), 1);
+  assert.equal(
+    await ben
+      .locator("#friend-ideas")
+      .getByRole("heading", { name: "Reading lamp" })
+      .count(),
+    0,
+    "a birthday idea is mixed in with the others",
+  );
+  await theirs
+    .getByRole("button", { name: "I’m getting this: Reading lamp" })
+    .click();
+  await theirs.getByText("You’re getting this.").waitFor();
+  assert.equal(
+    await ben.evaluate(() => document.activeElement.textContent.trim()),
+    "Undo",
+    "focus not on Undo after marking a birthday idea",
+  );
+  await audit(ben);
+  await shot(ben, "friend-birthday");
+  await cy.reload();
+  await cy
+    .locator("#friend-birthday")
+    .getByText("Someone else is getting this one.")
+    .waitFor();
+  await ana.reload();
+  await birthdayList.getByRole("heading", { name: "Reading lamp" }).waitFor();
+  assert.doesNotMatch(
+    await ana.locator("main").innerText(),
+    /getting this|Someone else|Ben/,
+    "the owner can see a mark on a birthday idea",
+  );
+  // An exchange counts only the ideas its giver will see: the pan and the book tokens.
+  await nav(ben, "Exchanges");
+  await ben.getByRole("link", { name: "New exchange" }).first().click();
+  await ben.getByLabel("Exchange name").fill("Name draw");
+  await ben.getByLabel("Exchange date").fill(future(30));
+  await ben
+    .getByRole("button", { name: "Create exchange", exact: true })
+    .click();
+  await ana.goto(await ben.getByLabel("Invitation link").inputValue());
+  await ana.getByRole("button", { name: /Join as/ }).click();
+  await ana.getByText(/Whoever draws your name sees 2 ideas/).waitFor();
+
   // 6. Phone width: nothing overflows on the new pages.
   for (const w of [390, 320]) {
     const p = await open(w);
@@ -434,8 +542,29 @@ const future = (days) => {
     await shot(p, `people-${w}`);
     await p.getByRole("link", { name: "Ana", exact: true }).click();
     await p.getByRole("heading", { name: "Ana", exact: true }).waitFor();
+    await p.getByRole("heading", { name: "Ana’s birthday list" }).waitFor();
     await noOverflow(p, `friend page at ${w}`);
     await audit(p);
+    await shot(p, `friend-birthday-${w}`);
+    await nav(p, "Wish list");
+    const add = p.getByRole("button", { name: "Add birthday idea" });
+    await p.getByText("Add your birthday").waitFor();
+    await noOverflow(p, `wish list at ${w}`);
+    const addBox = await add.boundingBox();
+    assert.ok(addBox.height >= 44, `Add birthday idea is ${addBox.height}px`);
+    await audit(p);
+    await shot(p, `wishes-birthday-${w}`);
+    await add.click();
+    await p.getByLabel("What is it?").fill(`Kite ${w}`);
+    await noOverflow(p, `birthday idea form at ${w}`);
+    await audit(p);
+    await shot(p, `birthday-dialog-${w}`);
+    await p.getByRole("button", { name: "Save", exact: true }).click();
+    await p
+      .locator("#wishes-birthday")
+      .getByRole("heading", { name: `Kite ${w}` })
+      .waitFor();
+    await shot(p, `wishes-birthday-saved-${w}`);
     await nav(p, "Account");
     await p.getByRole("heading", { name: "Birthday", exact: true }).waitFor();
     await noOverflow(p, `account at ${w}`);
@@ -656,7 +785,7 @@ const future = (days) => {
   assert.deepEqual(errors, [], "uncaught script errors");
   await browser.close();
   console.log(
-    "PASS: friends, search, birthdays, calendar, wish list audiences, marking ideas, white elephant, group gift, accessibility, phone layouts, no JS errors",
+    "PASS: friends, search, birthdays, calendar, wish list audiences, marking ideas, the birthday list, white elephant, group gift, accessibility, phone layouts, no JS errors",
   );
 })().catch((e) => {
   console.error(e);

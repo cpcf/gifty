@@ -33,6 +33,7 @@ type user struct {
 	// Friends are people who have agreed to see each other's birthday and shared ideas (see friends.go).
 	Birthday       *birthday `json:",omitempty"`
 	BirthdayHidden bool      `json:",omitempty"` // saved, but not shown to friends
+	BirthdaySet    time.Time `json:",omitzero"`  // when the day last changed; zero if it was before this was kept (see endMark)
 	Friends        []string  `json:",omitempty"`
 	FriendsIn      []string  `json:",omitempty"` // people who asked to be this person's friend
 	FriendsOut     []string  `json:",omitempty"` // people this person asked

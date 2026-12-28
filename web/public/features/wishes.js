@@ -51,7 +51,8 @@ async function wishes(version, scope) {
   wishScope = myExchanges.some((e) => e.id === scope) ? scope : "";
   header("wishes");
   const list = state.user.wishes || [],
-    active = list.filter((w) => !w.status),
+    birthday = list.filter((w) => w.birthday && !w.status),
+    active = list.filter((w) => !w.birthday && !w.status),
     sorted = list.filter((w) => w.status),
     both = active.filter((w) => w.friends && !w.noExchanges),
     fonly = active.filter((w) => w.friends && w.noExchanges),
@@ -67,8 +68,9 @@ async function wishes(version, scope) {
     ty = new Date().getFullYear();
   let last = b && birthdayOn(b, ty);
   if (b && last > utcToday()) last = birthdayOn(b, ty - 1);
+  const birthdayList = `<section class="wish-group" id="wishes-birthday" aria-labelledby="wishes-birthday-h"><div class="grid-head"><h2 id="wishes-birthday-h">My birthday list</h2><span class="muted num">${plural(birthday.length, "idea", "ideas")}</span></div><p class="muted">For your birthday, every year. Only your friends see it, and it’s kept out of exchanges.${b ? " Three days after your birthday, anything a friend had marked moves to Done with." : ""}</p>${b && !state.user.birthdayHidden ? "" : `<p class="muted">${b ? "Your birthday is hidden, so it isn’t on your friends’ calendar. They can still open this list from your page." : '<a href="#account">Add your birthday</a> to put it on your friends’ calendar.'}</p>`}${birthday.length ? wishesHTML(birthday, true, false, audienceText) : '<p class="muted">Nothing on it yet.</p>'}<button type="button" class="secondary" data-action="add-wish" data-birthday="true">Add birthday idea</button></section>`;
   $("#main").innerHTML =
-    `<div class="wish-page"><div class="page-head"><div><h1>Wish list</h1><p class="muted">Choose who sees each idea: friends, whoever is buying for you, or both. Friends can mark ideas they’re getting. You never see which.</p></div><button data-action="add-wish">Add idea</button></div>${state.user.birthdayRecent && b ? `<p class="notice">Your birthday was on ${fmt({ day: "numeric", month: "long" }, last)}. Mark what you’ve got, or no longer want, so the list stays useful for next time.</p>` : ""}${
+    `<div class="wish-page"><div class="page-head"><div><h1>Wish list</h1><p class="muted">Choose who sees each idea: friends, whoever is buying for you, or both. Friends can mark ideas they’re getting. You never see which.</p></div><button data-action="add-wish">Add idea</button></div>${state.user.birthdayRecent && b ? `<p class="notice">Your birthday was on ${fmt({ day: "numeric", month: "long" }, last)}. Mark what you’ve got, or no longer want, so the list stays useful for next time.</p>` : ""}${birthdayList}${
       list.length
         ? `${both.length ? group("wg-both", "Friends and whoever buys for you", both, "") : ""}${fonly.length || (fr.friends.length && !both.length) ? group("wg-friends", "Friends only", fonly, "None. Tick Friends when you add an idea and the friends you’ve added can see it.") : ""}${group("wg-all", "Whoever buys for you", everyEx, "None. Ideas you add for whoever is buying for you are seen in every exchange.")}${myExchanges
             .map((e) =>
@@ -89,22 +91,27 @@ async function wishes(version, scope) {
   if (wishScope) $("#wishes-" + wishScope)?.scrollIntoView({ block: "start" });
 }
 
-function scopeField(w) {
+function scopeField(w, hidden) {
   const chosen = w.id ? w.exchanges || [] : wishScope ? [wishScope] : [],
     givers = w.id ? !w.noExchanges : true,
     friends = w.id ? !!w.friends : true,
     all = !chosen.length;
-  return `<fieldset class="choices"><legend>Who can see this idea</legend><label class="check"><input type="checkbox" name="friends" ${friends ? "checked" : ""}><span>Friends<span class="hint">Everyone you’ve added as a friend, and no one else.</span></span></label><label class="check"><input type="checkbox" name="givers" ${givers ? "checked" : ""}><span>Whoever buys for me in an exchange<span class="hint">${myExchanges.length ? "Choose which exchanges below." : "Whoever draws your name sees it."}</span></span></label>${myExchanges.length ? `<div class="nested indent"><label class="check"><input type="radio" name="scope" value="all" ${all ? "checked" : ""}><span>Every exchange</span></label><label class="check"><input type="radio" name="scope" value="some" ${all ? "" : "checked"}><span>Only some exchanges</span></label><div class="nested indent">${myExchanges.map((e) => `<label class="check"><input type="checkbox" name="exchanges" value="${e.id}" ${chosen.includes(e.id) ? "checked" : ""}><span class="wrap">${esc(e.name)}</span></label>`).join("")}</div></div>` : ""}<p class="hint">Tick neither and the idea is only for you.</p></fieldset>`;
+  return `<fieldset class="choices" ${hidden ? "hidden" : ""}><legend>Who can see this idea</legend><label class="check"><input type="checkbox" name="friends" ${friends ? "checked" : ""}><span>Friends<span class="hint">Everyone you’ve added as a friend, and no one else.</span></span></label><label class="check"><input type="checkbox" name="givers" ${givers ? "checked" : ""}><span>Whoever buys for me in an exchange<span class="hint">${myExchanges.length ? "Choose which exchanges below." : "Whoever draws your name sees it."}</span></span></label>${myExchanges.length ? `<div class="nested indent"><label class="check"><input type="radio" name="scope" value="all" ${all ? "checked" : ""}><span>Every exchange</span></label><label class="check"><input type="radio" name="scope" value="some" ${all ? "" : "checked"}><span>Only some exchanges</span></label><div class="nested indent">${myExchanges.map((e) => `<label class="check"><input type="checkbox" name="exchanges" value="${e.id}" ${chosen.includes(e.id) ? "checked" : ""}><span class="wrap">${esc(e.name)}</span></label>`).join("")}</div></div>` : ""}<p class="hint">Tick neither and the idea is only for you.</p></fieldset>`;
+}
+
+// On the birthday list the audience is settled, so the choice of who can see the idea is put away.
+function birthdayField(on) {
+  return `<div class="field"><label class="check"><input type="checkbox" name="birthday" ${on ? "checked" : ""}><span>On my birthday list<span class="hint">Only friends see it. It’s kept out of exchanges.</span></span></label></div>`;
 }
 
 function repeatField(w) {
   return `<div class="field"><label class="check"><input type="checkbox" name="repeat" ${w.repeat ? "checked" : ""}><span>Happy to get more than one<span class="hint">For things like vouchers or coffee. Nobody marks it as theirs, so several people can give it, and it stays on your list.</span></span></label></div>`;
 }
 
-function wishModal(w = {}) {
+function wishModal(w = {}, birthday = !!w.birthday) {
   modal(
-    w.id ? "Edit idea" : "Add idea",
-    `<form data-form="wish">${errorBox()}<input type="hidden" name="id" value="${esc(w.id || "")}">${scopeField(w)}${field("title", "What is it?", "text", w.title || "", 'required maxlength="120" autofocus placeholder="e.g. Wool socks, size 6–8"')}${field("price", 'Rough price <span class="optional">(optional)</span>', "text", w.price || "", 'maxlength="60" placeholder="e.g. about £25"')}${field("url", 'Link <span class="optional">(optional)</span>', "url", w.url || "", 'maxlength="2000" placeholder="https://"')}<div class="field"><label for="note">Details <span class="optional">(optional)</span></label><textarea name="note" id="note" maxlength="1000" placeholder="Size, colour, where to buy it.">${esc(w.note || "")}</textarea></div>${repeatField(w)}${photoField(w)}<button class="full">Save</button></form>`,
+    w.id ? "Edit idea" : birthday ? "Add birthday idea" : "Add idea",
+    `<form data-form="wish">${errorBox()}<input type="hidden" name="id" value="${esc(w.id || "")}">${birthdayField(birthday)}${scopeField(w, birthday)}${field("title", "What is it?", "text", w.title || "", 'required maxlength="120" autofocus placeholder="e.g. Wool socks, size 6–8"')}${field("price", 'Rough price <span class="optional">(optional)</span>', "text", w.price || "", 'maxlength="60" placeholder="e.g. about £25"')}${field("url", 'Link <span class="optional">(optional)</span>', "url", w.url || "", 'maxlength="2000" placeholder="https://"')}<div class="field"><label for="note">Details <span class="optional">(optional)</span></label><textarea name="note" id="note" maxlength="1000" placeholder="Size, colour, where to buy it.">${esc(w.note || "")}</textarea></div>${repeatField(w)}${photoField(w)}<button class="full">Save</button></form>`,
   );
 }
 
@@ -114,8 +121,9 @@ function initWishes() {
       case "wish":
         {
           const fd = new FormData(form),
-            friends = fd.has("friends"),
-            givers = fd.has("givers"),
+            birthday = fd.has("birthday"),
+            friends = birthday || fd.has("friends"),
+            givers = !birthday && fd.has("givers"),
             some = givers && fd.get("scope") === "some",
             exchanges = some ? fd.getAll("exchanges") : [];
           if (some && !exchanges.length)
@@ -136,6 +144,7 @@ function initWishes() {
             exchanges,
             friends,
             noExchanges: !givers,
+            birthday,
             repeat: fd.has("repeat"),
             photos: photos.map((p) => p.value),
           });
@@ -154,13 +163,13 @@ function initWishes() {
     try {
       switch (action) {
         case "add-wish":
-          wishModal();
+          wishModal({}, b.dataset.birthday === "true");
           break;
         case "sort-wish": {
           const w = state.user.wishes.find((w) => w.id === b.dataset.id);
           modal(
             `Take ${w?.title || "this idea"} off your list?`,
-            `<p>Whoever is buying for you won’t see it any more. You can put it back later.</p>${errorBox()}<div class="dialog-actions"><button type="button" class="secondary" data-action="close" autofocus>Cancel</button><button type="button" data-action="wish-status" data-id="${esc(b.dataset.id)}" data-status="dropped">I don’t want it any more</button><button type="button" data-action="wish-status" data-id="${esc(b.dataset.id)}" data-status="got">I’ve got it</button></div>`,
+            `<p>${w?.birthday ? "Your friends" : "Whoever is buying for you"} won’t see it any more. You can put it back later.</p>${errorBox()}<div class="dialog-actions"><button type="button" class="secondary" data-action="close" autofocus>Cancel</button><button type="button" data-action="wish-status" data-id="${esc(b.dataset.id)}" data-status="dropped">I don’t want it any more</button><button type="button" data-action="wish-status" data-id="${esc(b.dataset.id)}" data-status="got">I’ve got it</button></div>`,
           );
           break;
         }
@@ -211,6 +220,8 @@ function initWishes() {
     if (!box) return;
     if (box.closest('form[data-form="wish"]')) {
       const f = box.form;
+      if (box.name === "birthday")
+        $("fieldset.choices", f).hidden = box.checked;
       if (box.name === "exchanges" && box.checked)
         f.querySelector('input[value="some"]').checked = true;
       if ((box.name === "exchanges" && box.checked) || box.name === "scope")

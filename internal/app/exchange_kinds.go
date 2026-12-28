@@ -86,7 +86,8 @@ func (a *application) kindExtras(v map[string]any, e *exchange, u *user) {
 		out := map[string]any{"id": f.ID, "name": f.Name, "friends": areFriends(u, f)}
 		if areFriends(u, f) {
 			out["birthday"] = f.shown()
-			out["wishes"] = wishesForFriend(f, u)
+			// The birthday list stays on the friend's own page: it isn't for exchanges, and a group gift is one.
+			out["wishes"] = slices.DeleteFunc(wishesForFriend(f, u), func(w wishOut) bool { return w.Birthday })
 			out["suggestions"] = a.suggestionsFor(f, u)
 		}
 		v["for"] = out

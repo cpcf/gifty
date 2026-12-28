@@ -423,6 +423,9 @@ func (a *application) setBirthday(u *user, r *http.Request) error {
 	if err := b.check(time.Now()); err != nil {
 		return err
 	}
+	if u.Birthday == nil || u.Birthday.Month != b.Month || u.Birthday.Day != b.Day {
+		u.BirthdaySet = time.Now().UTC()
+	}
 	u.Birthday, u.BirthdayHidden = b, !in.Show
 	return nil
 }
@@ -464,6 +467,30 @@ func (a *application) serveBirthdays(w http.ResponseWriter, u *user) {
 // claimLapse is how long after a birthday friends' claims on the owner's ideas last.
 const claimLapse = 3 * 24 * time.Hour
 
+// lapsed is whether a friend's claim on u's idea has ended: the time claims last after a birthday is up, and it was made
+// before then.
+func (u *user) lapsed(w *wish, now time.Time) bool {
+	if u.Birthday == nil || w.ClaimedIn != friendClaim {
+		return false
+	}
+	cutoff := u.Birthday.last(now).Add(claimLapse)
+	return !midnight(now).Before(cutoff) && w.ClaimedAt.Before(cutoff)
+}
+
+// endMark releases a friend's claim on u's idea if it has lapsed, and reports whether it did. An idea on the birthday
+// list is then taken as given and moves to "Done with"; other ideas stay where they are. Nothing moves if the birthday was
+// only set after the day itself, or its owner could find out what is marked by changing the date.
+func (u *user) endMark(w *wish, now time.Time) bool {
+	if !u.lapsed(w, now) {
+		return false
+	}
+	if w.Birthday && w.Status == "" && !w.Repeat && u.BirthdaySet.Before(u.Birthday.last(now).AddDate(0, 0, 1)) {
+		w.Status = "got"
+	}
+	w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+	return true
+}
+
 // birthdays releases friends' claims once the birthday has passed, so next year's list starts fresh, and queues
 // the birthday emails. It reports whether anything changed.
 func (a *application) birthdays(now time.Time) bool {
@@ -478,8 +505,7 @@ func (a *application) birthdays(now time.Time) bool {
 			continue
 		}
 		for i := range o.Wishes {
-			if w := &o.Wishes[i]; w.ClaimedIn == friendClaim && w.ClaimedAt.Before(cutoff) {
-				w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+			if o.endMark(&o.Wishes[i], now) {
 				changed = true
 			}
 		}
