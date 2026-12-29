@@ -1,4 +1,4 @@
-const { createAccount, openPage } = require("../support/browser.cjs");
+const { createAccount, openPage, markFor } = require("../support/browser.cjs");
 const {
   launchBrowser,
   createContext,
@@ -305,10 +305,62 @@ const future = (days) => {
   assert.equal(await tokens.getByRole("button").count(), 0);
   await audit(ben);
   await shot(ben, "friend-page");
-  await ben
-    .getByRole("button", { name: "I’m getting this: Cast-iron pan" })
-    .click();
+  // It has to be for something, with a date. Nothing is chosen to begin with, and nothing is marked without a choice.
+  const ask = ben.getByRole("dialog"),
+    markPan = ben.getByRole("button", {
+      name: "I’m getting this: Cast-iron pan",
+    }),
+    confirm = ask.getByRole("button", { name: "I’m getting this" }),
+    longDate = (iso) =>
+      new Date(iso + "T12:00:00Z").toLocaleDateString(
+        process.env.GIFTY_LOCALE || "en-GB",
+        { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" },
+      ),
+    today = future(0),
+    christmas = `${today.slice(0, 4) - (today.slice(5) > "12-25" ? -1 : 0)}-12-25`;
+  await markPan.click();
+  await ask.getByRole("heading", { name: "What’s it for?" }).waitFor();
+  assert.equal(await ask.getByRole("radio").count(), 3);
+  assert.equal(await ask.getByRole("radio", { checked: true }).count(), 0);
+  await ask.getByRole("radio", { name: longDate(christmas) }).waitFor();
+  await ask
+    .getByRole("radio", { name: `Ana’s birthday ${longDate(today)}` })
+    .waitFor();
+  assert.equal(await ask.getByLabel("Date", { exact: true }).isVisible(), false);
+  await audit(ben);
+  await shot(ben, "occasion-dialog");
+  await confirm.click();
+  await ask.getByText("Choose what it’s for.").waitFor();
+  await ask.getByRole("radio", { name: "Another occasion" }).check();
+  await confirm.click();
+  await ask.getByText("Name the occasion.").waitFor();
+  await ask.getByText("Choose the date it’s for.").waitFor();
+  await audit(ben);
+  await ask.getByLabel("What’s the occasion?").fill("Moving in");
+  await ask.getByLabel("Date", { exact: true }).fill(future(-3));
+  await confirm.click();
+  await ask.getByText("Choose today or a later date.").waitFor();
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  assert.equal(await markPan.count(), 1, "marked without an occasion");
+  // A page from before this sends none, and is told what to do. (The server is asked directly.)
+  const old = await ben.evaluate(async () => {
+    const id = location.hash.split("/")[1],
+      post = async (path, body) => {
+        const r = await fetch("/api/friends/" + path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        return [r.status, (await r.json()).error];
+      },
+      f = await (await fetch("/api/friends/" + id)).json();
+    return post(id + "/claim", { wish: f.wishes[0].id, claim: true });
+  });
+  assert.equal(old[0], 400);
+  assert.match(old[1], /reload the page/);
+  await markFor(ben, "Cast-iron pan", "Christmas");
   await ben.getByText("You’re getting this.").waitFor();
+  await ben.getByText(`For Christmas, ${longDate(christmas)}`).waitFor();
   assert.equal(
     await ben.evaluate(() => document.activeElement.textContent.trim()),
     "Undo",
@@ -320,13 +372,18 @@ const future = (days) => {
   await cy.getByRole("link", { name: "Ana", exact: true }).click();
   const taken = cy.locator(".wishes li", { hasText: "Cast-iron pan" });
   await taken.getByText("Someone else is getting this one.").waitFor();
+  assert.doesNotMatch(
+    await taken.innerText(),
+    /Christmas/,
+    "another friend can see what a mark is for",
+  );
   assert.equal(await taken.getByRole("button").count(), 0);
   await nav(ana, "Wish list");
   await ana.getByRole("heading", { name: "Cast-iron pan" }).waitFor();
   const page = await ana.locator("main").innerText();
   assert.doesNotMatch(
     page,
-    /getting this|Someone else|Ben/,
+    /getting this|Someone else|Ben|Christmas/,
     "the owner can see a claim",
   );
   // Ben changes his mind; the idea is free again for Cy.
@@ -373,10 +430,17 @@ const future = (days) => {
     0,
     "a friend can change someone else's suggestion",
   );
-  await suggested
-    .getByRole("button", { name: "I’m getting this: Pottery class" })
-    .click();
+  await markFor(cy, "Pottery class", "Another occasion", {
+    name: "New job",
+    date: future(12),
+  });
   await suggested.getByText("You’re getting this.").waitFor();
+  await suggested.getByText(`For New job, ${longDate(future(12))}`).waitFor();
+  assert.equal(
+    await cy.evaluate(() => document.activeElement.textContent.trim()),
+    "Undo",
+    "focus not on Undo after marking a suggestion",
+  );
   await ben.reload();
   await ben
     .locator("#friend-suggestions li", { hasText: "Pottery class" })
@@ -457,6 +521,12 @@ const future = (days) => {
   const theirs = ben.locator("#friend-birthday");
   await theirs.getByRole("heading", { name: "Ana’s birthday list" }).waitFor();
   assert.equal(await theirs.locator("li").count(), 1);
+  // The list is the occasion, so it says the date and doesn't ask.
+  await theirs
+    .getByText(
+      `Ideas you mark here are for Ana’s birthday, ${longDate(future(0))}.`,
+    )
+    .waitFor();
   assert.equal(
     await ben
       .locator("#friend-ideas")
@@ -469,6 +539,9 @@ const future = (days) => {
     .getByRole("button", { name: "I’m getting this: Reading lamp" })
     .click();
   await theirs.getByText("You’re getting this.").waitFor();
+  await theirs
+    .getByText(`For Ana’s birthday, ${longDate(future(0))}`, { exact: true })
+    .waitFor();
   assert.equal(
     await ben.evaluate(() => document.activeElement.textContent.trim()),
     "Undo",
@@ -546,6 +619,36 @@ const future = (days) => {
     await noOverflow(p, `friend page at ${w}`);
     await audit(p);
     await shot(p, `friend-birthday-${w}`);
+    // The longest form of the question, on a phone.
+    await p
+      .getByRole("button", { name: "I’m getting this: Secret hat" })
+      .click();
+    const sheet = p.getByRole("dialog");
+    for (const r of await sheet.locator("label.check").all()) {
+      const b = await r.boundingBox();
+      assert.ok(b.height >= 44, `an occasion is ${b.height}px high at ${w}`);
+    }
+    await sheet.getByRole("radio", { name: "Another occasion" }).check();
+    await sheet.getByLabel("What’s the occasion?").fill("Moving in together");
+    await sheet.getByLabel("Date", { exact: true }).fill(future(40));
+    await noOverflow(p, `occasion form at ${w}`);
+    assert.equal(
+      await sheet.evaluate((d) => d.scrollWidth <= d.clientWidth),
+      true,
+      `the occasion form scrolls sideways at ${w}`,
+    );
+    await audit(p);
+    await shot(p, `occasion-dialog-${w}`);
+    await sheet.getByRole("button", { name: "I’m getting this" }).click();
+    await p.getByText(`For Moving in together`).waitFor();
+    await noOverflow(p, `marked idea at ${w}`);
+    await shot(p, `occasion-marked-${w}`);
+    await p
+      .getByRole("button", { name: "Undo: you’re getting secret hat" })
+      .click();
+    await p
+      .getByRole("button", { name: "I’m getting this: Secret hat" })
+      .waitFor();
     await nav(p, "Wish list");
     const add = p.getByRole("button", { name: "Add birthday idea" });
     await p.getByText("Add your birthday").waitFor();
@@ -570,6 +673,31 @@ const future = (days) => {
     await noOverflow(p, `account at ${w}`);
     await p.close();
   }
+
+  // 6b. Ben has a birthday list but no birthday, so whoever marks something on it is asked for the date.
+  await nav(ana, "Friends");
+  await ana.getByRole("link", { name: "People" }).click();
+  await ana.getByRole("link", { name: "Ben", exact: true }).click();
+  await ana.getByText("You’ll be asked for the date").waitFor();
+  await markFor(ana, "Kite 390", "Ben’s birthday", { date: future(60) });
+  await ana.getByText(`For Ben’s birthday, ${longDate(future(60))}`).waitFor();
+  // A mark from before occasions were asked for says so, and can be undone.
+  await ana.route("**/api/friends/*", async (r) => {
+    const res = await r.fetch(),
+      f = await res.json();
+    for (const w of f.wishes || []) delete w.occasion;
+    await r.fulfill({ response: res, json: f });
+  });
+  await ana.reload();
+  await ana.getByText("No occasion given").waitFor();
+  await audit(ana);
+  await ana.unroute("**/api/friends/*");
+  await ana
+    .getByRole("button", { name: "Undo: you’re getting kite 390" })
+    .click();
+  await ana
+    .getByRole("button", { name: "I’m getting this: Kite 390" })
+    .waitFor();
 
   // 7. White elephant: Ana organises, three join and close entries; each draws a number.
   await nav(ana, "Exchanges");
@@ -696,6 +824,11 @@ const future = (days) => {
     .getByRole("button", { name: "I’m getting this: Climbing chalk bag" })
     .click();
   await ben.getByText("You’re getting this.").waitFor();
+  await ben
+    .getByText(`For Climbing gift, ${longDate(future(20))}`, { exact: true })
+    .waitFor();
+  await audit(ben);
+  await shot(ben, "group-gift-marked");
   await ana.reload();
   await ana
     .locator(".wishes li", { hasText: "Climbing chalk bag" })

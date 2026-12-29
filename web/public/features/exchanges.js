@@ -87,7 +87,7 @@ const revealAfter = (e, o = {}) =>
     : ticketSection(e, { open: true, ...o }) + wishSection(e);
 
 const wishSection = (e) =>
-  `<section id="their-wishes"><h2 tabindex="-1">Their wish list</h2>${e.recipient.wishes?.length ? wishesHTML(e.recipient.wishes, false, !e.archived) : '<p class="muted">No ideas yet. Anything they add will appear here.</p>'}</section>`;
+  `<section id="their-wishes"><h2 tabindex="-1">Their wish list</h2>${e.archived || !e.recipient.wishes?.length ? "" : `<p class="muted wrap">Ideas you mark here are for ${esc(e.name)}, ${date(e.date)}.</p>`}${e.recipient.wishes?.length ? wishesHTML(e.recipient.wishes, false, !e.archived) : '<p class="muted">No ideas yet. Anything they add will appear here.</p>'}</section>`;
 
 const sizeFold = (f) => {
   const t = f && $(".half.top", f);

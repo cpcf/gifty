@@ -14,9 +14,9 @@ import {
 } from "./birthday-dates.js";
 import { header } from "../ui/navigation.js";
 import { $, esc } from "../ui/dom.js";
-import { hue, plural } from "../ui/format.js";
+import { hue, plural, date } from "../ui/format.js";
 import { errorBox, field } from "../ui/forms.js";
-import { wishesHTML, repeatHTML } from "../ui/wish-cards.js";
+import { wishesHTML, repeatHTML, mineHTML } from "../ui/wish-cards.js";
 import { notify } from "../ui/toast.js";
 import { route } from "../core/router.js";
 import { saving } from "../core/operations.js";
@@ -251,19 +251,20 @@ const friendClaimFor = (fid) => (w) => {
     return `<div class="claim"><p class="tag">${w.status === "got" ? "They’ve got this now." : "They don’t want this any more."} Check before you buy it.</p><button type="button" class="quiet" data-action="friend-claim" data-friend="${fid}" data-id="${w.id}" data-on="false" aria-label="Stop tracking ${t}">Stop tracking</button></div>`;
   if (w.repeat && !w.claim) return repeatHTML;
   if (w.claim === "mine")
-    return `<div class="claim"><p class="tag">You’re getting this.</p><button type="button" class="quiet" data-action="friend-claim" data-friend="${fid}" data-id="${w.id}" data-on="false" aria-label="Undo: you’re getting ${t}">Undo</button></div>`;
+    return `<div class="claim">${mineHTML(w)}<button type="button" class="quiet" data-action="friend-claim" data-friend="${fid}" data-id="${w.id}" data-on="false" aria-label="Undo: you’re getting ${t}">Undo</button></div>`;
   if (w.claim === "other")
     return `<div class="claim"><p class="tag">Someone else is getting this one.</p></div>`;
   return `<div class="claim"><button type="button" class="secondary small" data-action="friend-claim" data-friend="${fid}" data-id="${w.id}" data-on="true" aria-label="I’m getting this: ${t}">I’m getting this</button></div>`;
 };
 
-// Their birthday list, if there is anything on it, then their other ideas.
-const friendWishes = (fid, list, name) => {
-  const n = esc(name),
+// Their birthday list, if there is anything on it, then their other ideas. f is a friend's page, or who a group gift is for.
+const friendWishes = (f) => {
+  const n = esc(f.name),
+    list = f.wishes || [],
     birthday = list.filter((w) => w.birthday),
     ideas = list.filter((w) => !w.birthday),
-    cards = (items) => wishesHTML(items, false, friendClaimFor(fid));
-  return `<div id="friend-wishes">${birthday.length ? `<section id="friend-birthday"><h2 tabindex="-1" class="wrap">${n}’s birthday list</h2><p class="muted">A few days after their birthday, ideas marked here move off the list. ${n} can tell then that someone had marked them, but not who.</p>${cards(birthday)}</section>` : ""}<section id="friend-ideas"><h2 tabindex="-1" class="wrap">${birthday.length ? "Other ideas" : `${n}’s ideas`}</h2>${ideas.length ? cards(ideas) : `<p class="muted">${birthday.length ? "None yet." : `No ideas yet. Anything ${n} shows to friends will appear here.`}</p>`}</section></div>`;
+    cards = (items) => wishesHTML(items, false, friendClaimFor(f.id));
+  return `<div id="friend-wishes">${birthday.length ? `<section id="friend-birthday"><h2 tabindex="-1" class="wrap">${n}’s birthday list</h2><p class="muted">${f.birthdayDate ? `Ideas you mark here are for ${n}’s birthday, ${date(f.birthdayDate)}.` : `${n}’s birthday isn’t shared. You’ll be asked for the date when you mark an idea.`}</p>${cards(birthday)}</section>` : ""}<section id="friend-ideas"><h2 tabindex="-1" class="wrap">${birthday.length ? "Other ideas" : `${n}’s ideas`}</h2>${ideas.length ? cards(ideas) : `<p class="muted">${birthday.length ? "None yet." : `No ideas yet. Anything ${n} shows to friends will appear here.`}</p>`}</section></div>`;
 };
 
 // Suggestions: ideas friends add for someone, shown only to that person's other friends, apart from their own list.
@@ -277,7 +278,7 @@ const suggestionCard = (fid) => (s) => {
       : "";
   let claim;
   if (s.claim === "mine")
-    claim = `<p class="tag">You’re getting this.</p><button type="button" class="quiet" data-action="suggest-claim" data-friend="${fid}" data-id="${s.id}" data-on="false" aria-label="Undo: you’re getting ${t}">Undo</button>`;
+    claim = `${mineHTML(s)}<button type="button" class="quiet" data-action="suggest-claim" data-friend="${fid}" data-id="${s.id}" data-on="false" aria-label="Undo: you’re getting ${t}">Undo</button>`;
   else if (s.claim === "other")
     claim = `<p class="tag">Someone else is getting this one.</p>`;
   else
@@ -301,10 +302,7 @@ function suggestionModal(fid, name, s = {}) {
 async function repaintSuggestions(fid, r) {
   let list = r.suggestions,
     name = r.name;
-  if (
-    state.current?.kind === "group" &&
-    location.hash.startsWith("#exchange/")
-  ) {
+  if (groupPage()) {
     state.current = await api("exchanges/" + state.current.id);
     list = state.current.for.suggestions;
     name = state.current.for.name;
@@ -313,13 +311,91 @@ async function repaintSuggestions(fid, r) {
   $("#friend-suggestions").outerHTML = friendSuggestions(fid, list, name);
 }
 
-const suggestionContext = () =>
+// The group gift whose page this is, if it is one.
+const groupPage = () =>
   state.current?.kind === "group" && location.hash.startsWith("#exchange/")
-    ? state.current.for
-    : friendPageData;
+    ? state.current
+    : null;
+
+// The friend whose ideas are shown, on their own page or in a group gift for them.
+const suggestionContext = () => groupPage()?.for || friendPageData;
 
 const claimNotice = (name) =>
-  `<p class="muted">Marking an idea tells your other friends, and anyone else buying for ${esc(name)}, that someone has it. ${esc(name)} is never told, and can’t see which ideas are marked.</p>`;
+  `<p class="muted">Mark an idea to say you’re getting it, and for which occasion. ${esc(name)}’s other friends, and anyone else buying for them, see only that someone has it. ${esc(name)} is never told who. Once the occasion has passed, the idea moves off the list, and ${esc(name)} can tell then that someone had marked it.</p>`;
+
+// What marks are for without asking: a group gift that is still to come, on its own page, or a birthday list with a date.
+function givenOccasion(wish) {
+  const e = groupPage();
+  if (e && !e.archived && e.date >= isoDay(utcToday()))
+    return { kind: "group", exchange: e.id };
+  const on = suggestionContext()?.birthdayDate;
+  return wish?.birthday && on ? { kind: "birthday", date: on } : null;
+}
+
+const isoDay = (ts) => new Date(ts).toISOString().slice(0, 10);
+
+// Asks what a mark is for. Nothing is chosen to begin with, and each choice shows its date or asks for one.
+function occasionModal(fid, what, item) {
+  const f = suggestionContext(),
+    christmas = isoDay(birthdayNext({ month: 12, day: 25 }, utcToday())),
+    choice = (kind, on, name, hint) =>
+      `<label class="check"><input type="radio" name="kind" value="${kind}" data-date="${on}"><span><b class="wrap">${name}</b><span class="hint">${hint}</span></span></label>`,
+    birthday =
+      f.birthdayDate || item.birthday
+        ? choice(
+            "birthday",
+            f.birthdayDate || "",
+            esc(f.name) + "’s birthday",
+            f.birthdayDate ? date(f.birthdayDate) : "You give the date",
+          )
+        : "";
+  modal(
+    "What’s it for?",
+    `<p class="wrap">${esc(item.title)}</p><form data-ff="occasion" data-friend="${esc(fid)}" data-what="${what}" data-id="${esc(item.id)}">${errorBox()}<fieldset class="kinds"><legend class="visually-hidden">Occasion</legend>${item.birthday ? birthday : ""}${choice("christmas", christmas, "Christmas", date(christmas))}${item.birthday ? "" : birthday}${choice("other", "", "Another occasion", "You give its name and date")}</fieldset><div data-ask="name" hidden>${field("occasionName", "What’s the occasion?", "text", "", 'required disabled maxlength="60" autocomplete="off" placeholder="e.g. Moving in"')}</div><div data-ask="date" hidden>${field("occasionDate", "Date", "date", "", `required disabled min="${isoDay(utcToday())}"`)}</div><div class="dialog-actions"><button type="button" class="secondary" data-action="close">Cancel</button><button>I’m getting this</button></div></form>`,
+  );
+}
+
+// Marks or lets go of an idea on a friend's list, or a suggestion for them, and repaints whichever page it is on.
+async function claimFor(fid, what, id, on, occasion) {
+  const suggested = what === "suggestion",
+    r = await api(
+      suggested
+        ? `friends/${fid}/suggestions/${id}/claim`
+        : `friends/${fid}/claim`,
+      {
+        ...(suggested ? {} : { wish: id }),
+        claim: on,
+        ...(on ? { occasion } : {}),
+      },
+    );
+  if ($("#dialog").open) $("#dialog").close();
+  let list;
+  if (suggested) {
+    await repaintSuggestions(fid, r);
+    list = "#friend-suggestions";
+  } else {
+    if (groupPage())
+      state.current = await api("exchanges/" + state.current.id);
+    else friendPageData = r;
+    shownWishes = suggestionContext().wishes;
+    list = "#friend-wishes";
+    $(list).outerHTML = friendWishes(suggestionContext());
+  }
+  ($(`${list} .claim [data-id="${id}"]`) || $(`${list} h2`)).focus();
+  notify(
+    !on
+      ? "Released."
+      : `Marked. ${suggested ? "Their other friends" : "Anyone else who can see their list"} will see that someone has it.`,
+  );
+}
+
+// If someone else got there first, or what the page showed is out of date, say so and show it as it is now.
+async function claimFailed(err) {
+  if (err.status !== 409 && err.status !== 404) throw err;
+  if ($("#dialog").open) $("#dialog").close();
+  notify(err.message);
+  await route();
+}
 
 async function friendPage(id, version) {
   const f = await api("friends/" + encodeURIComponent(id));
@@ -337,7 +413,7 @@ async function friendPage(id, version) {
         ? new Date(birthdayNext(b, today)).getUTCFullYear() - b.year
         : 0;
   $("#main").innerHTML =
-    `<a class="back" href="#friends/people">Back to friends</a><div class="page-head"><div><h1 class="wrap">${n2}</h1>${b ? `<span class="status">${n === 0 ? "Birthday today" : n <= 30 ? "Birthday " + inDays(n) : "Birthday " + fmt({ day: "numeric", month: "long" }, birthdayNext(b, today))}</span>` : ""}</div></div><dl class="facts"><div><dt class="label">Birthday</dt><dd>${b ? fmt({ day: "numeric", month: "long" }, Date.UTC(2000, b.month - 1, b.day)) : "Not shared"}</dd></div>${t ? `<div><dt class="label">Turns</dt><dd>${t}</dd></div>` : ""}<div><dt class="label">On their list</dt><dd>${f.wishes.length ? plural(f.wishes.length, "idea", "ideas") : "None yet"}</dd></div></dl><div class="detail-main measure">${claimNotice(f.name)}${friendWishes(f.id, f.wishes, f.name)}${friendSuggestions(f.id, f.suggestions, f.name)}<div class="after"><details class="rem-change"><summary>Manage friend</summary><div class="rem-body"><p>Removing a friend stops you seeing each other’s birthdays and lists, and releases anything either of you had marked. Nobody is sent a message.</p><button type="button" class="secondary" data-action="friend-remove" data-id="${esc(f.id)}">Remove friend</button></div></details></div></div>`;
+    `<a class="back" href="#friends/people">Back to friends</a><div class="page-head"><div><h1 class="wrap">${n2}</h1>${b ? `<span class="status">${n === 0 ? "Birthday today" : n <= 30 ? "Birthday " + inDays(n) : "Birthday " + fmt({ day: "numeric", month: "long" }, birthdayNext(b, today))}</span>` : ""}</div></div><dl class="facts"><div><dt class="label">Birthday</dt><dd>${b ? fmt({ day: "numeric", month: "long" }, Date.UTC(2000, b.month - 1, b.day)) : "Not shared"}</dd></div>${t ? `<div><dt class="label">Turns</dt><dd>${t}</dd></div>` : ""}<div><dt class="label">On their list</dt><dd>${f.wishes.length ? plural(f.wishes.length, "idea", "ideas") : "None yet"}</dd></div></dl><div class="detail-main measure">${claimNotice(f.name)}${friendWishes(f)}${friendSuggestions(f.id, f.suggestions, f.name)}<div class="after"><details class="rem-change"><summary>Manage friend</summary><div class="rem-body"><p>Removing a friend stops you seeing each other’s birthdays and lists, and releases anything either of you had marked. Nobody is sent a message.</p><button type="button" class="secondary" data-action="friend-remove" data-id="${esc(f.id)}">Remove friend</button></div></details></div></div>`;
 }
 
 // Account page: your birthday.
@@ -360,7 +436,10 @@ function groupSection(e) {
   shownSuggestions = f.suggestions || [];
   return (
     claimNotice(f.name) +
-    friendWishes(f.id, shownWishes, f.name) +
+    (e.archived || e.date < isoDay(utcToday())
+      ? ""
+      : `<p class="muted wrap">Anything you mark here is for ${esc(e.name)}, ${date(e.date)}.</p>`) +
+    friendWishes(f) +
     friendSuggestions(f.id, shownSuggestions, f.name)
   );
 }
@@ -453,6 +532,22 @@ function initFriends() {
           notify("Suggestion removed.");
           break;
         }
+        case "occasion": {
+          if (!data.kind) throw Error("Choose what it’s for.");
+          const { friend, what, id } = form.dataset;
+          try {
+            await claimFor(friend, what, id, true, {
+              kind: data.kind,
+              name: data.occasionName,
+              date:
+                data.occasionDate ||
+                $('[name="kind"]:checked', form).dataset.date,
+            });
+          } catch (err) {
+            await claimFailed(err);
+          }
+          break;
+        }
         case "friend-rotate": {
           friendsData = await api("friends/rotate", {});
           $("#dialog").close();
@@ -491,6 +586,19 @@ function initFriends() {
         }
       }
     });
+  });
+
+  // Ask for a name or date only when the chosen occasion needs one. A hidden field is disabled so it can't stop the form.
+  document.addEventListener("change", (event) => {
+    const box = event.target.closest('form[data-ff="occasion"] [name="kind"]');
+    if (!box) return;
+    const asks = { name: box.value === "other", date: !box.dataset.date };
+    for (const part of box.form.querySelectorAll("[data-ask]")) {
+      const on = asks[part.dataset.ask];
+      part.hidden = !on;
+      $("input", part).disabled = !on;
+    }
+    $(".form-error", box.form).textContent = "";
   });
 
   document.addEventListener("change", async (event) => {
@@ -666,81 +774,27 @@ function initFriends() {
           );
           break;
         }
-        case "suggest-claim": {
-          const on = b.dataset.on === "true",
-            id = b.dataset.id,
-            fid = b.dataset.friend;
-          if (saving.has("sclaim" + id)) break;
-          saving.add("sclaim" + id);
-          try {
-            const r = await api(`friends/${fid}/suggestions/${id}/claim`, {
-              claim: on,
-            });
-            await repaintSuggestions(fid, r);
-            (
-              $(
-                `#friend-suggestions [data-action="suggest-claim"][data-id="${id}"]`,
-              ) || $("#friend-suggestions h2")
-            ).focus();
-            notify(
-              on
-                ? "Marked. Their other friends will see that someone has it."
-                : "Released.",
-            );
-          } catch (err) {
-            notify(err.message);
-            if (err.status === 409 || err.status === 404) await route();
-          } finally {
-            saving.delete("sclaim" + id);
-          }
-          break;
-        }
+        case "suggest-claim":
         case "friend-claim": {
           const on = b.dataset.on === "true",
-            id = b.dataset.id,
-            fid = b.dataset.friend;
-          if (saving.has("claim" + id)) break;
-          saving.add("claim" + id);
+            { id, friend } = b.dataset,
+            what = action === "suggest-claim" ? "suggestion" : "idea",
+            item = (what === "idea" ? shownWishes : shownSuggestions).find(
+              (w) => w.id === id,
+            ),
+            occasion = on ? givenOccasion(item) : null;
+          if (!item || saving.has(what + id)) break;
+          if (on && !occasion) {
+            occasionModal(friend, what, item);
+            break;
+          }
+          saving.add(what + id);
           try {
-            const r = await api(`friends/${fid}/claim`, {
-              wish: id,
-              claim: on,
-            });
-            if (
-              state.current?.kind === "group" &&
-              location.hash.startsWith("#exchange/")
-            ) {
-              state.current = await api("exchanges/" + state.current.id);
-              $("#friend-wishes").outerHTML = friendWishes(
-                fid,
-                state.current.for.wishes,
-                state.current.for.name,
-              );
-              shownWishes = state.current.for.wishes;
-            } else {
-              friendPageData = r;
-              shownWishes = r.wishes;
-              $("#friend-wishes").outerHTML = friendWishes(
-                fid,
-                r.wishes,
-                r.name,
-              );
-            }
-            (
-              $(
-                `#friend-wishes [data-action="friend-claim"][data-id="${id}"]`,
-              ) || $("#friend-wishes h2")
-            ).focus();
-            notify(
-              on
-                ? "Marked. Anyone else who can see their list will see that someone has it."
-                : "Released.",
-            );
+            await claimFor(friend, what, id, on, occasion);
           } catch (err) {
-            notify(err.message);
-            if (err.status === 409 || err.status === 404) await route();
+            await claimFailed(err);
           } finally {
-            saving.delete("claim" + id);
+            saving.delete(what + id);
           }
           break;
         }

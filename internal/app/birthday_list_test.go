@@ -45,7 +45,7 @@ func TestBirthdayListIsForFriendsOnly(t *testing.T) {
 		t.Fatalf("a giver sees %v", got)
 	}
 	alex.req("POST", p.path("claim"), map[string]any{"Wish": lamp, "Claim": true}, 404)
-	alex.req("POST", "friends/"+bea.id+"/claim", map[string]any{"Wish": lamp, "Claim": true}, 404)
+	alex.req("POST", "friends/"+bea.id+"/claim", map[string]any{"Wish": lamp, "Claim": true, "Occasion": housewarming(30)}, 404)
 	alex.get("/image/"+lamp+"/0", 404)
 
 	// A group gift is an exchange, so it leaves the birthday list on the friend's page.
@@ -55,7 +55,7 @@ func TestBirthdayListIsForFriendsOnly(t *testing.T) {
 	}
 
 	// Friends mark it as usual, and the owner is told nothing.
-	fay.c.req("POST", "friends/"+bea.id+"/claim", map[string]any{"Wish": lamp, "Claim": true}, 200)
+	fay.c.req("POST", "friends/"+bea.id+"/claim", map[string]any{"Wish": lamp, "Claim": true, "Occasion": housewarming(30)}, 200)
 	if me := bea.c.get("/api/me", 200).Body.String(); strings.Contains(me, "claim") || strings.Contains(me, fay.id) {
 		t.Fatalf("the owner can see a mark: %s", me)
 	}
@@ -71,11 +71,12 @@ func birthdayPair(t *testing.T) (*application, *person, *person) {
 	return a, ps["Ana"], ps["Ben"]
 }
 
-// markedAt has ben mark one of ana's ideas as a friend, as if at the time given.
+// markedAt has ben mark one of ana's ideas as a friend, as if at the time given and before marks said what they were for.
 func markedAt(a *application, ana, ben *person, id, at string) {
 	ana.c.t.Helper()
-	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": id, "Claim": true}, 200)
-	stored(a, ana, id).ClaimedAt = day(at)
+	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": id, "Claim": true, "Occasion": housewarming(30)}, 200)
+	w := stored(a, ana, id)
+	w.ClaimedAt, w.ClaimedFor = day(at), occasion{}
 }
 
 func stored(a *application, p *person, id string) *wish {

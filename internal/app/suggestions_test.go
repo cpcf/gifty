@@ -55,7 +55,7 @@ func TestSuggestionsAreSeenByFriendsAndNeverByThePersonTheyAreFor(t *testing.T) 
 	ana.c.req("POST", "friends/"+ana.id+"/suggestions", map[string]string{"Title": "Self"}, 404)
 	dee.c.req("GET", "friends/"+ana.id, nil, 404)
 	dee.c.req("POST", "friends/"+ana.id+"/suggestions", map[string]string{"Title": "Stranger"}, 404)
-	dee.c.req("POST", "friends/"+ana.id+"/suggestions/"+id+"/claim", map[string]bool{"Claim": true}, 404)
+	dee.c.req("POST", "friends/"+ana.id+"/suggestions/"+id+"/claim", map[string]any{"Claim": true, "Occasion": housewarming(30)}, 404)
 }
 
 func TestSuggestionClaimsAndEditing(t *testing.T) {
@@ -66,7 +66,7 @@ func TestSuggestionClaimsAndEditing(t *testing.T) {
 	makeFriends(t, cy, ana)
 	id := suggest(t, ben, ana, "Kite")
 	claim := func(x *person, on bool, status int) {
-		x.c.req("POST", "friends/"+ana.id+"/suggestions/"+id+"/claim", map[string]bool{"Claim": on}, status)
+		x.c.req("POST", "friends/"+ana.id+"/suggestions/"+id+"/claim", map[string]any{"Claim": on, "Occasion": housewarming(30)}, status)
 	}
 	claim(cy, true, 200)
 	if s := suggestionsSeen(cy, ana)[0]; s["claim"] != "mine" {
@@ -112,7 +112,7 @@ func TestSuggestionsEndWithTheFriendship(t *testing.T) {
 	makeFriends(t, cy, ana)
 	suggest(t, ben, ana, "From Ben")
 	cyIdea := suggest(t, cy, ana, "From Cy")
-	ben.c.req("POST", "friends/"+ana.id+"/suggestions/"+cyIdea+"/claim", map[string]bool{"Claim": true}, 200)
+	ben.c.req("POST", "friends/"+ana.id+"/suggestions/"+cyIdea+"/claim", map[string]any{"Claim": true, "Occasion": housewarming(30)}, 200)
 	// Ana ends the friendship with Ben: what he suggested goes, and so does his claim.
 	ana.c.req("POST", "friends/remove", map[string]string{"ID": ben.id}, 200)
 	got := suggestionsSeen(cy, ana)
@@ -129,7 +129,7 @@ func TestSuggestionsGoWithTheAccountThatMadeThem(t *testing.T) {
 	makeFriends(t, cy, ana)
 	suggest(t, ben, ana, "From Ben")
 	cyIdea := suggest(t, cy, ana, "From Cy")
-	ben.c.req("POST", "friends/"+ana.id+"/suggestions/"+cyIdea+"/claim", map[string]bool{"Claim": true}, 200)
+	ben.c.req("POST", "friends/"+ana.id+"/suggestions/"+cyIdea+"/claim", map[string]any{"Claim": true, "Occasion": housewarming(30)}, 200)
 	if err := a.removeUser(a.state.Users[ben.id]); err != nil {
 		t.Fatal(err)
 	}
@@ -155,11 +155,12 @@ func TestClaimedSuggestionsLapseAfterTheBirthday(t *testing.T) {
 	now := time.Now().UTC()
 	given := suggest(t, ben, ana, "Given")
 	suggest(t, ben, ana, "Still an idea")
-	ben.c.req("POST", "friends/"+ana.id+"/suggestions/"+given+"/claim", map[string]bool{"Claim": true}, 200)
+	ben.c.req("POST", "friends/"+ana.id+"/suggestions/"+given+"/claim", map[string]any{"Claim": true, "Occasion": housewarming(30)}, 200)
 	// Ana's birthday was ten days ago, after Ben marked it.
 	past := now.AddDate(0, 0, -10)
 	a.state.Users[ana.id].Birthday = &birthday{Month: int(past.Month()), Day: past.Day()}
-	a.state.Users[ana.id].Suggested[0].ClaimedAt = past.AddDate(0, 0, -5)
+	s := &a.state.Users[ana.id].Suggested[0]
+	s.ClaimedAt, s.ClaimedFor = past.AddDate(0, 0, -5), occasion{} // from before occasions
 	if !a.birthdays(now) {
 		t.Fatal("lapse should report a change")
 	}

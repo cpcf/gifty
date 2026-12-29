@@ -66,7 +66,7 @@ func TestNewEndpointsRejectBadInput(t *testing.T) {
 	for _, path := range []string{"friends/accept", "friends/decline", "friends/cancel", "friends/remove"} {
 		ben.c.req("POST", path, map[string]string{"ID": "nobody"}, 404)
 	}
-	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": "nothing", "Claim": true}, 404)
+	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": "nothing", "Claim": true, "Occasion": housewarming(30)}, 404)
 	// A birthday needs both a month and a day.
 	ana.c.req("POST", "birthday", map[string]any{"Month": 0, "Day": 5}, 400)
 	ana.c.req("POST", "birthday", map[string]any{"Month": 5, "Day": 0}, 400)

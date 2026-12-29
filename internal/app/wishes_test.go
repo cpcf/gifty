@@ -172,7 +172,7 @@ func TestIdeasForFriendsOnlyStayFromGivers(t *testing.T) {
 	}
 	// ...but a friend's claim survives the idea changing which exchanges see it.
 	makeFriends(t, ben, ana)
-	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": hat, "Claim": true}, 200)
+	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": hat, "Claim": true, "Occasion": housewarming(30)}, 200)
 	ana.c.req("POST", "wishes", map[string]any{"id": hat, "title": "Hat", "exchanges": []string{id}, "friends": true}, 200)
 	if a.state.Users[ana.id].Wishes[1].ClaimedBy != ben.id {
 		t.Fatal("a friend's claim was dropped by an exchange scope change")

@@ -230,6 +230,11 @@ const shots = process.env.GIFTY_SCREENSHOTS,
     .getByRole("button", { name: `I’m getting this: ${R} teapot` })
     .click();
   await alex.getByText("You’re getting this.").waitFor();
+  assert.match(
+    await alex.locator("#their-wishes .claim .aud").innerText(),
+    /^For .+, \d/,
+    "a mark doesn't say which exchange it is for",
+  );
   assert.equal(
     await alex.evaluate(() => document.activeElement.textContent),
     "Undo",

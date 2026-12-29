@@ -166,7 +166,7 @@ func TestSettlingLeavesEverythingElse(t *testing.T) {
 	got := p.claimed("Already got", nil)
 	p.c["Bea"].req("POST", "wishes/"+got+"/status", map[string]string{"Status": "got"}, 200)
 	friend := p.idea("Bea", "Friend marked", map[string]any{"friends": true})
-	p.c["Alex"].req("POST", "friends/"+p.ids["Bea"]+"/claim", map[string]any{"Wish": friend, "Claim": true}, 200)
+	p.c["Alex"].req("POST", "friends/"+p.ids["Bea"]+"/claim", map[string]any{"Wish": friend, "Claim": true, "Occasion": housewarming(30)}, 200)
 	later := p.idea("Bea", "Claimed for next time", nil)
 	p.c["Cara"].req("POST", "exchanges/"+next+"/claim", map[string]any{"Wish": later, "Claim": true}, 200)
 	repeat := p.claimed("Coffee", nil)

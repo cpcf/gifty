@@ -18,11 +18,16 @@ type suggestion struct {
 	URL   string `json:"url"`
 	Note  string `json:"note"`
 	Price string `json:"price"`
-	// ClaimedBy is the friend who said they are getting it, and ClaimedAt when, so the claim and the suggestion lapse
-	// after the birthday like a friend's claim on a list idea.
+	// ClaimedBy is the friend who said they are getting it, and ClaimedAt when.
 	ClaimedBy string    `json:"claimedBy,omitempty"`
 	ClaimedAt time.Time `json:"claimedAt,omitzero"`
-	AddedAt   time.Time `json:"addedAt,omitzero"`
+	// ClaimedFor is what the claim is for, as on a list idea. The suggestion goes when that is over.
+	ClaimedFor occasion  `json:"claimedFor,omitzero"`
+	AddedAt    time.Time `json:"addedAt,omitzero"`
+}
+
+func (s *suggestion) release() {
+	s.ClaimedBy, s.ClaimedAt, s.ClaimedFor = "", time.Time{}, occasion{}
 }
 
 const (
@@ -41,6 +46,8 @@ type suggestionOut struct {
 	By    string `json:"by"`
 	Own   bool   `json:"own,omitempty"`   // the viewer suggested it, so can change or remove it
 	Claim string `json:"claim,omitempty"` // "mine" or "other"
+	// Occasion is what the viewer's own claim is for.
+	Occasion *occasionOut `json:"occasion,omitempty"`
 }
 
 // suggestionsFor is what viewer sees of the suggestions for owner. Callers must already have checked that viewer is
@@ -57,7 +64,7 @@ func (a *application) suggestionsFor(owner, viewer *user) []suggestionOut {
 		}
 		switch {
 		case s.ClaimedBy == viewer.ID:
-			o.Claim = "mine"
+			o.Claim, o.Occasion = "mine", s.ClaimedFor.shown(owner)
 		case s.ClaimedBy != "":
 			o.Claim = "other"
 		}
@@ -124,9 +131,12 @@ func (a *application) removeSuggestion(u, owner *user, id string) error {
 	return nil
 }
 
-// claimSuggestion records that u is getting a suggestion for owner, or lets go of it.
+// claimSuggestion records that u is getting a suggestion for owner and what for, or lets go of it.
 func (a *application) claimSuggestion(u, owner *user, id string, r *http.Request) error {
-	var in struct{ Claim bool }
+	var in struct {
+		Claim    bool
+		Occasion *occasion
+	}
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
@@ -139,12 +149,17 @@ func (a *application) claimSuggestion(u, owner *user, id string, r *http.Request
 	switch {
 	case !in.Claim:
 		if mine {
-			s.ClaimedBy, s.ClaimedAt = "", time.Time{}
+			s.release()
 		}
 	case s.ClaimedBy != "" && !mine:
 		return problem{409, "Someone else is already getting this one."}
-	case !mine:
-		s.ClaimedBy, s.ClaimedAt = u.ID, time.Now().UTC()
+	default:
+		now := time.Now().UTC()
+		o, err := a.claimFor(u, owner, false, in.Occasion, now)
+		if err != nil {
+			return err
+		}
+		s.ClaimedBy, s.ClaimedAt, s.ClaimedFor = u.ID, now, o
 	}
 	return nil
 }
@@ -155,7 +170,7 @@ func dropSuggestions(owner *user, by string) {
 	owner.Suggested = slices.DeleteFunc(owner.Suggested, func(s suggestion) bool { return s.By == by })
 	for i := range owner.Suggested {
 		if s := &owner.Suggested[i]; s.ClaimedBy == by {
-			s.ClaimedBy, s.ClaimedAt = "", time.Time{}
+			s.release()
 		}
 	}
 	if len(owner.Suggested) == 0 {
@@ -163,12 +178,12 @@ func dropSuggestions(owner *user, by string) {
 	}
 }
 
-// lapseSuggestions runs once a birthday's claim window has passed: a suggestion someone had marked before cutoff is
-// taken to have been given and goes, and the rest stay for next time. It reports whether anything changed.
+// lapseSuggestions runs once a birthday's claim window has passed: a suggestion someone had marked before cutoff, without
+// saying what for, is taken to have been given and goes, and the rest stay for next time. It reports whether anything changed.
 func lapseSuggestions(owner *user, cutoff time.Time) bool {
 	n := len(owner.Suggested)
 	owner.Suggested = slices.DeleteFunc(owner.Suggested, func(s suggestion) bool {
-		return s.ClaimedBy != "" && s.ClaimedAt.Before(cutoff)
+		return s.ClaimedBy != "" && s.ClaimedFor == (occasion{}) && s.ClaimedAt.Before(cutoff)
 	})
 	if len(owner.Suggested) == 0 {
 		owner.Suggested = nil
@@ -178,7 +193,7 @@ func lapseSuggestions(owner *user, cutoff time.Time) bool {
 
 // friendView is one friend's page as u sees it.
 func (a *application) friendView(u, v *user) map[string]any {
-	return map[string]any{"id": v.ID, "name": v.Name, "birthday": v.shown(), "wishes": wishesForFriend(v, u), "suggestions": a.suggestionsFor(v, u)}
+	return map[string]any{"id": v.ID, "name": v.Name, "birthday": v.shown(), "birthdayDate": v.birthdayDate(time.Now()), "wishes": wishesForFriend(v, u), "suggestions": a.suggestionsFor(v, u)}
 }
 
 // suggestionsAPI serves /api/friends/{id}/suggestions and below, for u, who is v's friend.

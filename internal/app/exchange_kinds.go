@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // An exchange is one of three kinds. A Secret Santa gives everyone a recipient. A white elephant gives everyone a
@@ -85,7 +86,7 @@ func (a *application) kindExtras(v map[string]any, e *exchange, u *user) {
 		}
 		out := map[string]any{"id": f.ID, "name": f.Name, "friends": areFriends(u, f)}
 		if areFriends(u, f) {
-			out["birthday"] = f.shown()
+			out["birthday"], out["birthdayDate"] = f.shown(), f.birthdayDate(time.Now())
 			// The birthday list stays on the friend's own page: it isn't for exchanges, and a group gift is one.
 			out["wishes"] = slices.DeleteFunc(wishesForFriend(f, u), func(w wishOut) bool { return w.Birthday })
 			out["suggestions"] = a.suggestionsFor(f, u)

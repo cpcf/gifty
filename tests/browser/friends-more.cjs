@@ -1,4 +1,4 @@
-const { createAccount, openPage } = require("../support/browser.cjs");
+const { createAccount, openPage, markFor } = require("../support/browser.cjs");
 const {
   launchBrowser,
   createContext,
@@ -293,9 +293,7 @@ const future = (days) => {
     await p.getByRole("heading", { name, exact: true }).waitFor();
   };
   await friendPage(ben, "Ana");
-  await ben
-    .getByRole("button", { name: "I’m getting this: Cast-iron pan" })
-    .click();
+  await markFor(ben, "Cast-iron pan", "Christmas");
   await ben.getByText("You’re getting this.").waitFor();
   await friendPage(cyP, "Ana");
   await cyP
@@ -331,9 +329,7 @@ const future = (days) => {
   );
   // 6b. Done with it: the friend who had marked it is told to check; others stop seeing it; putting it back restores it.
   await friendPage(ben, "Ana");
-  await ben
-    .getByRole("button", { name: "I’m getting this: Cast-iron pan" })
-    .click();
+  await markFor(ben, "Cast-iron pan", "Christmas");
   await ben.getByText("You’re getting this.").waitFor();
   await nav(ana, "Wish list");
   await ana.getByRole("button", { name: "Done with: Cast-iron pan" }).click();
@@ -363,9 +359,7 @@ const future = (days) => {
   await cyP.getByRole("heading", { name: "Cast-iron pan" }).waitFor();
   // 6c. Removing a friend: cancel keeps them; confirming ends it and releases their mark; the page is gone for them.
   await friendPage(ben, "Ana");
-  await ben
-    .getByRole("button", { name: "I’m getting this: Cast-iron pan" })
-    .click();
+  await markFor(ben, "Cast-iron pan", "Christmas");
   await ben.getByText("You’re getting this.").waitFor();
   await friendPage(ana, "Ben");
   await ana.getByText("Manage friend").click();

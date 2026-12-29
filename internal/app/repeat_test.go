@@ -23,13 +23,13 @@ func TestRepeatIdeas(t *testing.T) {
 		t.Fatalf("friends don't see a repeat idea as open: %v", w)
 	}
 	for _, p := range []*person{ben, cat} {
-		p.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": tea, "Claim": true}, 400)
+		p.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": tea, "Claim": true, "Occasion": housewarming(30)}, 400)
 	}
 	if seen(cat)["Tea vouchers"]["claim"] != nil {
 		t.Fatal("a repeat idea shows as taken")
 	}
 	// Making an idea repeat releases a claim already on it, and letting go still works.
-	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": true}, 200)
+	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": true, "Occasion": housewarming(30)}, 200)
 	ana.c.req("POST", "wishes", map[string]any{"id": pan, "title": "Frying pan", "friends": true, "exchanges": []string{}, "repeat": true}, 200)
 	if w := seen(cat)["Frying pan"]; w["claim"] != nil || w["repeat"] != true {
 		t.Fatalf("the claim survived the idea becoming repeat: %v", w)
@@ -40,7 +40,7 @@ func TestRepeatIdeas(t *testing.T) {
 	if seen(ben)["Frying pan"]["repeat"] != nil {
 		t.Fatal("repeat stayed after it was turned off")
 	}
-	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": true}, 200)
+	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": true, "Occasion": housewarming(30)}, 200)
 	// The owner sees their own setting.
 	for _, w := range ana.c.req("GET", "me", nil, 200)["wishes"].([]any) {
 		if m := w.(map[string]any); m["title"] == "Tea vouchers" && m["repeat"] != true {

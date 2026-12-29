@@ -210,7 +210,7 @@ func TestGroupGift(t *testing.T) {
 	for _, w := range f["wishes"].([]any) {
 		pan = w.(map[string]any)["id"].(string)
 	}
-	ben.c.req("POST", "friends/"+fay.id+"/claim", map[string]any{"Wish": pan, "Claim": true}, 200)
+	ben.c.req("POST", "friends/"+fay.id+"/claim", map[string]any{"Wish": pan, "Claim": true, "Occasion": housewarming(30)}, 200)
 	cy.c.req("POST", "join", map[string]string{"Code": e["invite"].(string)}, 200)
 	if titles := wishTitles(cy.c.req("GET", "exchanges/"+id, nil, 200)["for"].(map[string]any)); titles["Pan"] != "other" {
 		t.Fatalf("another member sees %v", titles)

@@ -139,6 +139,7 @@ func (a *application) handleEditExchange(e *exchange, u *user, r *http.Request) 
 	if err := a.details(r, e, u, false); err != nil {
 		return nil, err
 	}
+	a.updateOccasion(e)
 	return a.exchange(e, u), nil
 }
 

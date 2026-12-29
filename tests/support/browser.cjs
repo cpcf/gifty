@@ -49,7 +49,21 @@ async function createAccount(page, { name, email, password }) {
     .click();
 }
 
+// Marks an idea on a friend's page. Unless the page already says what marks are for, a dialog asks: choose is the
+// start of the option's name, and name and date fill in one that needs them.
+async function markFor(page, title, choose, { name, date } = {}) {
+  await page.getByRole("button", { name: `I’m getting this: ${title}` }).click();
+  const form = page.getByRole("dialog");
+  await form.getByRole("heading", { name: "What’s it for?" }).waitFor();
+  await form.getByRole("radio", { name: choose }).check();
+  if (name) await form.getByLabel("What’s the occasion?").fill(name);
+  if (date) await form.getByLabel("Date", { exact: true }).fill(date);
+  await form.getByRole("button", { name: "I’m getting this" }).click();
+  await form.waitFor({ state: "hidden" });
+}
+
 module.exports = {
+  markFor,
   launchBrowser,
   createContext,
   openPage,

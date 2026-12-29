@@ -20,6 +20,8 @@ const missing = {
   "Spending limit per person": "Enter a spending limit.",
   "What is it?": "Say what the idea is.",
   "Access code": "Enter the access code.",
+  "What’s the occasion?": "Name the occasion.",
+  Date: "Choose the date it’s for.",
   "Your question": "Write your question first.",
   "Your reply": "Write your reply first.",
 };

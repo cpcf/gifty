@@ -127,7 +127,7 @@ func wishesForFriend(owner *user, friend *user) []wishOut {
 		o.Exchanges, o.Friends, o.NoExchanges = nil, false, false
 		switch {
 		case mine:
-			o.Claim = "mine"
+			o.Claim, o.Occasion = "mine", w.occasionFor(owner, nil)
 		case w.ClaimedBy != "":
 			o.Claim = "other"
 		}
@@ -156,7 +156,7 @@ func unfriend(u, v *user) {
 		p[0].Friends, p[0].FriendsIn, p[0].FriendsOut = drop(p[0].Friends, p[1].ID), drop(p[0].FriendsIn, p[1].ID), drop(p[0].FriendsOut, p[1].ID)
 		for i := range p[0].Wishes {
 			if w := &p[0].Wishes[i]; w.ClaimedIn == friendClaim && w.ClaimedBy == p[1].ID {
-				w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+				w.release()
 			}
 		}
 		dropSuggestions(p[0], p[1].ID)
@@ -368,12 +368,13 @@ func (a *application) friendsAPI(u *user, parts []string, r *http.Request) (any,
 	return nil, problem{404, "Page not found."}
 }
 
-// claimAsFriend records that u is getting one of owner's ideas, as a friend. Others who can see the idea, friends or
-// the people buying for owner, are told someone has it. Owner never is.
+// claimAsFriend records that u is getting one of owner's ideas, as a friend, and what for. Others who can see the idea,
+// friends or the people buying for owner, are told someone has it. Owner never is.
 func (a *application) claimAsFriend(u, owner *user, r *http.Request) error {
 	var in struct {
-		Wish  string
-		Claim bool
+		Wish     string
+		Claim    bool
+		Occasion *occasion
 	}
 	if err := readJSON(r, &in); err != nil {
 		return err
@@ -386,7 +387,7 @@ func (a *application) claimAsFriend(u, owner *user, r *http.Request) error {
 	mine := w.ClaimedBy == u.ID
 	if !in.Claim {
 		if mine {
-			w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+			w.release()
 		}
 		return nil
 	}
@@ -401,9 +402,15 @@ func (a *application) claimAsFriend(u, owner *user, r *http.Request) error {
 		return problem{409, "Someone else is already getting this one."}
 	case w.Status != "":
 		return bad("They’ve sorted this one out already.")
-	case !mine:
-		w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = u.ID, friendClaim, time.Now().UTC()
+	case mine && w.ClaimedIn != friendClaim:
+		return nil // already theirs, for an exchange
 	}
+	now := time.Now().UTC()
+	o, err := a.claimFor(u, owner, w.Birthday, in.Occasion, now)
+	if err != nil {
+		return err
+	}
+	w.ClaimedBy, w.ClaimedIn, w.ClaimedAt, w.ClaimedFor = u.ID, friendClaim, now, o
 	return nil
 }
 
@@ -464,13 +471,13 @@ func (a *application) serveBirthdays(w http.ResponseWriter, u *user) {
 	w.Write([]byte(b.String()))
 }
 
-// claimLapse is how long after a birthday friends' claims on the owner's ideas last.
+// claimLapse is how long after a birthday friends' claims for it last.
 const claimLapse = 3 * 24 * time.Hour
 
-// lapsed is whether a friend's claim on u's idea has ended: the time claims last after a birthday is up, and it was made
-// before then.
+// lapsed is whether a friend's claim on u's idea that doesn't say what it is for has ended: the time claims last after a
+// birthday is up, and it was made before then. Claims that do say end with their occasion instead (see settleOccasions).
 func (u *user) lapsed(w *wish, now time.Time) bool {
-	if u.Birthday == nil || w.ClaimedIn != friendClaim {
+	if u.Birthday == nil || w.ClaimedIn != friendClaim || w.ClaimedFor != (occasion{}) {
 		return false
 	}
 	cutoff := u.Birthday.last(now).Add(claimLapse)
@@ -487,11 +494,11 @@ func (u *user) endMark(w *wish, now time.Time) bool {
 	if w.Birthday && w.Status == "" && !w.Repeat && u.BirthdaySet.Before(u.Birthday.last(now).AddDate(0, 0, 1)) {
 		w.Status = "got"
 	}
-	w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+	w.release()
 	return true
 }
 
-// birthdays releases friends' claims once the birthday has passed, so next year's list starts fresh, and queues
+// birthdays releases friends' claims that don't say what they are for once the birthday has passed, and queues
 // the birthday emails. It reports whether anything changed.
 func (a *application) birthdays(now time.Time) bool {
 	changed := false

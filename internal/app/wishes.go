@@ -31,7 +31,7 @@ type wish struct {
 	// Images held photos as data URIs in data files from before the photos directory. openApp moves them to Photos.
 	Images []string `json:"images,omitempty"`
 	// Status is set by the owner when the idea no longer needs a gift: "got" (they have it) or "dropped" (they
-	// don't want it any more), or by settleClaims after an exchange. Sorted ideas are hidden from the people buying
+	// don't want it any more), or by settleClaims after an exchange or occasion. Sorted ideas are hidden from the people buying
 	// for them.
 	Status string `json:"status,omitempty"`
 	// Repeat is set by the owner for things they're glad to get again and again, from more than one person
@@ -42,6 +42,13 @@ type wish struct {
 	ClaimedBy string    `json:"claimedBy,omitempty"`
 	ClaimedIn string    `json:"claimedIn,omitempty"` // an exchange, or friendClaim for a friend's claim
 	ClaimedAt time.Time `json:"claimedAt,omitzero"`
+	// ClaimedFor is what a friend's claim is for. A claim in an exchange has none: the exchange is what it is for.
+	ClaimedFor occasion `json:"claimedFor,omitzero"`
+}
+
+// release ends whatever claim is on the idea.
+func (w *wish) release() {
+	w.ClaimedBy, w.ClaimedIn, w.ClaimedAt, w.ClaimedFor = "", "", time.Time{}, occasion{}
 }
 
 // friendClaim is ClaimedIn for a claim made as a friend rather than as someone's giver in an exchange.
@@ -69,6 +76,8 @@ type wishOut struct {
 	Repeat      bool     `json:"repeat,omitempty"`
 	// Claim is only sent to a giver: "mine" or "other".
 	Claim string `json:"claim,omitempty"`
+	// Occasion is what a claim is for, sent only with "mine".
+	Occasion *occasionOut `json:"occasion,omitempty"`
 }
 
 func publicWish(w wish) wishOut {
@@ -95,7 +104,7 @@ func wishesFor(u *user, e *exchange, giver string) []wishOut {
 		o.Exchanges, o.Friends, o.NoExchanges = nil, false, false
 		switch {
 		case mine:
-			o.Claim = "mine"
+			o.Claim, o.Occasion = "mine", w.occasionFor(u, e)
 		case w.ClaimedBy != "":
 			o.Claim = "other"
 		}
@@ -130,7 +139,7 @@ func (a *application) claim(e *exchange, u *user, r *http.Request) error {
 	// Letting go of your own claim always works, whatever has happened to the idea or the exchange since.
 	if !in.Claim {
 		if mine {
-			w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+			w.release()
 		}
 		return nil
 	}
@@ -149,7 +158,7 @@ func (a *application) claim(e *exchange, u *user, r *http.Request) error {
 	case w.Status != "":
 		return bad("They’ve sorted this one out already.")
 	default:
-		w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = u.ID, e.ID, time.Now().UTC()
+		w.ClaimedBy, w.ClaimedIn, w.ClaimedAt, w.ClaimedFor = u.ID, e.ID, time.Now().UTC(), occasion{}
 	}
 	return nil
 }
@@ -162,7 +171,7 @@ func (a *application) clearClaims(match func(*wish) bool) {
 	for _, v := range a.state.Users {
 		for i := range v.Wishes {
 			if w := &v.Wishes[i]; w.ClaimedBy != "" && match(w) {
-				w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+				w.release()
 			}
 		}
 	}
@@ -176,16 +185,20 @@ func (a *application) claimOver(w *wish, now time.Time) bool {
 
 // settleClaims takes ideas claimed in an exchange as given once its date has passed: they move to "Done with" as got,
 // and the claim is released so the owner can put one back for good. It goes by the date alone, never by archiving,
-// revealing or a gift being ready. Marked ideas on a birthday list go the same way when friends' claims end (see endMark),
-// here as well as in birthdays because that only runs with email on. It reports whether anything changed.
+// revealing or a gift being ready. What friends marked goes by its occasion (see settleOccasions). Ideas on a birthday list
+// marked before there were occasions go the same way when those claims end (see endMark), here as well as in birthdays
+// because that only runs with email on. It reports whether anything changed.
 func (a *application) settleClaims(now time.Time) bool {
 	changed := false
 	for _, u := range a.state.Users {
+		if u.settleOccasions(now) {
+			changed = true
+		}
 		for i := range u.Wishes {
 			w := &u.Wishes[i]
 			if w.Status == "" && !w.Repeat && a.claimOver(w, now) {
 				w.Status = "got"
-				w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+				w.release()
 				changed = true
 			}
 			if w.Birthday && u.endMark(w, now) {
@@ -225,9 +238,9 @@ func (a *application) setStatus(u *user, id string, r *http.Request) error {
 		return problem{404, "Gift idea not found."}
 	}
 	w := &u.Wishes[i]
-	// Sorted ideas keep their claim, so one put back after the exchange or birthday would only be settled again.
-	if in.Status == "" && w.Status != "" && (a.claimOver(w, time.Now()) || w.Birthday && u.lapsed(w, time.Now())) {
-		w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+	// Sorted ideas keep their claim, so one put back after the exchange or occasion would only be settled again.
+	if in.Status == "" && w.Status != "" && (a.claimOver(w, time.Now()) || w.ClaimedFor.over(time.Now()) || w.Birthday && u.lapsed(w, time.Now())) {
+		w.release()
 	}
 	w.Status = in.Status
 	return nil
@@ -290,13 +303,13 @@ func (a *application) handleSaveWish(u *user, r *http.Request) (any, error) {
 	}
 	// A mark from before the last birthday, which only email being on would have ended, mustn't move the idea now.
 	if in.Birthday && !w.Birthday && u.lapsed(&w, time.Now()) {
-		w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+		w.release()
 	}
 	w.Title, w.URL, w.Note, w.Price, w.Exchanges, w.Friends, w.NoExchanges, w.Birthday, w.Repeat = in.Title, in.URL, in.Note, in.Price, scope, in.Friends, in.NoExchanges, in.Birthday, in.Repeat
 	// A claim ends when its holder is no longer meant to see the idea, or when nobody needs to claim it.
 	if w.ClaimedBy != "" {
 		if w.Repeat || w.ClaimedIn == friendClaim && !w.Friends || w.ClaimedIn != friendClaim && (w.NoExchanges || len(scope) > 0 && !slices.Contains(scope, w.ClaimedIn)) {
-			w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = "", "", time.Time{}
+			w.release()
 		}
 	}
 	if in.Photos != nil {

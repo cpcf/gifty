@@ -44,7 +44,7 @@ func TestClaimingASortedIdeaYouHold(t *testing.T) {
 	makeFriends(t, cy, ana)
 	pan := idea(ana, "Pan", map[string]any{"friends": true})
 	claim := func(x *person, on bool, status int) {
-		x.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": on}, status)
+		x.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": on, "Occasion": housewarming(30)}, status)
 	}
 	claim(ben, true, 200)
 	ana.c.req("POST", "wishes/"+pan+"/status", map[string]string{"Status": "got"}, 200)
@@ -66,7 +66,7 @@ func TestFriendsAndKindsSurviveARestart(t *testing.T) {
 	makeFriends(t, cy, ana)
 	ana.c.req("POST", "birthday", map[string]any{"Month": 2, "Day": 29, "Year": 1992, "Show": false}, 200)
 	pan := idea(ana, "Pan", map[string]any{"friends": true, "noExchanges": true})
-	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": true}, 200)
+	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": true, "Occasion": housewarming(30)}, 200)
 	ben.c.req("POST", "account/birthday-mail", map[string]bool{"Notify": false}, 200)
 	g := ana.c.req("POST", "exchanges", map[string]string{"Name": "Gift", "Date": "2099-12-20", "Budget": "30", "Currency": "GBP", "Kind": "group", "For": cy.id}, 200)
 	w := ana.c.req("POST", "exchanges", map[string]string{"Name": "Swap", "Date": "2099-12-20", "Budget": "20", "Currency": "GBP", "Kind": "elephant", "Steals": "4"}, 200)
@@ -301,7 +301,7 @@ func TestFriendClaimsAreHiddenFromTheOwner(t *testing.T) {
 	id := idea(ana, "Pan", map[string]any{"friends": true})
 	own := idea(ana, "Socks", map[string]any{})
 	claim := func(x *person, wish string, on bool, status int) {
-		x.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": wish, "Claim": on}, status)
+		x.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": wish, "Claim": on, "Occasion": housewarming(30)}, status)
 	}
 	claim(ben, own, true, 404) // an idea not shown to friends can't be marked by them
 	claim(ben, id, true, 200)
@@ -361,7 +361,7 @@ func TestClaimsEndWhenTheyShouldNot(t *testing.T) {
 	makeFriends(t, cy, ana)
 	pan := idea(ana, "Pan", map[string]any{"friends": true})
 	mark := func(x *person) {
-		x.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": true}, 200)
+		x.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": true, "Occasion": housewarming(30)}, 200)
 	}
 	state := func(x *person) string {
 		return wishTitles(x.c.req("GET", "friends/"+ana.id, nil, 200))["Pan"]
@@ -410,13 +410,13 @@ func TestClaimsLapseAfterTheBirthday(t *testing.T) {
 	ana, ben := p["Ana"], p["Ben"]
 	makeFriends(t, ben, ana)
 	pan := idea(ana, "Pan", map[string]any{"friends": true})
-	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": true}, 200)
+	ben.c.req("POST", "friends/"+ana.id+"/claim", map[string]any{"Wish": pan, "Claim": true, "Occasion": housewarming(30)}, 200)
 	now := time.Now().UTC()
 	// Birthday two days ago: still held. Four days ago: let go.
 	for days, want := range map[int]bool{2: true, 4: false} {
 		a.state.Users[ana.id].Birthday = &birthday{int(now.AddDate(0, 0, -days).Month()), now.AddDate(0, 0, -days).Day(), 0}
 		w := &a.state.Users[ana.id].Wishes[0]
-		w.ClaimedBy, w.ClaimedIn, w.ClaimedAt = ben.id, friendClaim, now.AddDate(0, 0, -30)
+		w.ClaimedBy, w.ClaimedIn, w.ClaimedAt, w.ClaimedFor = ben.id, friendClaim, now.AddDate(0, 0, -30), occasion{} // from before occasions
 		a.birthdays(now)
 		if held := w.ClaimedBy != ""; held != want {
 			t.Fatalf("birthday %d days ago: held = %v", days, held)

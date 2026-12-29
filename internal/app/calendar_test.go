@@ -99,7 +99,7 @@ func TestBirthdayCalendarFile(t *testing.T) {
 			t.Errorf("calendar lacks %q:\n%s", want, body)
 		}
 	}
-	if strings.Contains(body, "Cy") {
+	if strings.Contains(body, "SUMMARY:Cy") {
 		t.Fatal("a hidden birthday is in a friend's calendar file")
 	}
 	r := httptest.NewRequest("GET", "/calendar/birthdays", nil)

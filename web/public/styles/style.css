@@ -322,6 +322,9 @@ dialog .draw-list+.muted{margin:8px 0 0;font-size:14px}
 .claim{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:8px}
 .claim .tag,.wishes .tag{margin:0;font-size:14px;font-weight:600;color:var(--ink)}
 .wishes .tag{margin-bottom:6px}
+.wishes .mine{min-width:0}
+.wishes .mine .tag,.wishes .mine .aud{margin:0}
+dialog .kinds .check{min-height:44px}
 button.small{padding:6px 12px;font-size:14px}
 .tk .drew{font-weight:400}
 @media(max-width:1000px){
